@@ -18,16 +18,25 @@ class FileIOManager
         switch (type)
         {
             case FileOpenerType.Maidata:
-                fptype = new FilePickerFileType("Maidata") { Patterns = ["maidata.txt"], MimeTypes = ["text/plain"] };
+                fptype = new FilePickerFileType("Maidata") { Patterns = ["maidata.txt"] };
                 break;
             case FileOpenerType.Track:
-                fptype = new FilePickerFileType("Track") { Patterns = ["track.mp3","track.ogg"], MimeTypes = ["audio/mpeg", "audio/ogg"] };
+                // Simai convention is track.{mp3,ogg,wav,flac}, but the picker is
+                // permissive: any audio file works since the editor just needs the
+                // parent directory. MimeTypes is intentionally omitted because some
+                // Linux setups (tracker/baloo/xdg-mime) don't tag the file as
+                // audio/ogg even when the extension is .ogg, which would hide the
+                // file from the picker.
+                fptype = new FilePickerFileType("Track")
+                {
+                    Patterns = ["track.*", "*.mp3", "*.ogg", "*.wav", "*.flac", "*.opus"]
+                };
                 break;
             case FileOpenerType.Image:
-                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg","*.png"], MimeTypes = ["image/jpeg", "image/png"] };
+                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.webp"] };
                 break;
             case FileOpenerType.Video:
-                fptype = new FilePickerFileType("Image") { Patterns = ["*.mp4"], MimeTypes = ["video/mp4"] };
+                fptype = new FilePickerFileType("Video") { Patterns = ["*.mp4", "*.mkv", "*.avi", "*.mov", "*.webm"] };
                 break;
             default:
                 fptype = new FilePickerFileType("Null");
