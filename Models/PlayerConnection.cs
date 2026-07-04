@@ -50,7 +50,10 @@ internal class PlayerConnection : IDisposable
         if (IsConnected)
             return true;
         using var cts = new CancellationTokenSource();
-        cts.CancelAfter(2000);
+        // Unity IL2CPP builds take 5-15 seconds to start, especially on Linux
+        // where the player loads GameAssembly.so and binds the WebSocket asynchronously.
+        // A 2000 ms timeout was too short for anything but an already-running process.
+        cts.CancelAfter(15000);
 
         return await ConnectToPlayer(url, cts.Token);
     }
