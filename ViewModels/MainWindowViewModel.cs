@@ -656,7 +656,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Title = CurrentSimaiFile.Title,
             Artist = CurrentSimaiFile.Artist,
             FinalDesigner = CurrentSimaiFile.FinalDesigner,
-            SimaiCommands = [with(CurrentSimaiFile.Commands.Select(c => new MutSimaiCommand(c.Prefix, c.Value)))],
+            SimaiCommands = new ObservableCollection<MutSimaiCommand>(CurrentSimaiFile.Commands.Select(c => new MutSimaiCommand(c.Prefix, c.Value))),
             MaidataDir = _maidataDir
         };
         await window.ShowDialog(mainWindow.MainWindow);

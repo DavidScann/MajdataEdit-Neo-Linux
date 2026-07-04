@@ -406,3 +406,9 @@ riderPublish.xml
 
 #Claude Code
 .claude/
+# Unity build/cache output
+Library/
+ProjectSettings/
+UserSettings/
+majdata_time.dat
+Logs/

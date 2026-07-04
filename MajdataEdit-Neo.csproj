@@ -27,6 +27,10 @@
     <Compile Remove="Modules\**" />
     <EmbeddedResource Remove="Modules\**" />
     <None Remove="Modules\**" />
+    <AvaloniaXaml Remove="Library\**" />
+    <Compile Remove="Library\**" />
+    <EmbeddedResource Remove="Library\**" />
+    <None Remove="Library\**" />
   </ItemGroup>
 
   <ItemGroup>
