@@ -21,19 +21,18 @@ class FileIOManager
                 fptype = new FilePickerFileType("Maidata") { Patterns = ["maidata.txt"] };
                 break;
             case FileOpenerType.Track:
-                // Single-pattern file filters don't survive Avalonia's UTF-16 round-trip
-                // to the GTK backend on Linux, so we use a single glob and let the user
-                // pick any file (the editor only needs the parent directory).
-                fptype = new FilePickerFileType("Track") { Patterns = ["track.*"] };
+                // No filter — show all files. Validation is done in the caller:
+                // the editor only needs the parent directory of the selected file.
+                fptype = new FilePickerFileType("All files") { Patterns = ["*"] };
                 break;
             case FileOpenerType.Image:
-                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg"] };
+                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.webp"] };
                 break;
             case FileOpenerType.Video:
-                fptype = new FilePickerFileType("Video") { Patterns = ["*.mp4"] };
+                fptype = new FilePickerFileType("Video") { Patterns = ["*.mp4", "*.mkv", "*.avi", "*.mov", "*.webm"] };
                 break;
             default:
-                fptype = new FilePickerFileType("Null");
+                fptype = new FilePickerFileType("All files") { Patterns = ["*"] };
                 break;
         }
 
@@ -47,22 +46,6 @@ class FileIOManager
         if (files.Count == 0) Debug.WriteLine("FileSelection Canceled");
 
         return files?.Count >= 1 ? files[0] : null;
-    }
-
-    public static async Task<IStorageFolder?> DoOpenFolderPickerAsync(string title = "Open folder")
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop ||
-            desktop.MainWindow?.StorageProvider is not { } provider)
-            throw new NullReferenceException("Missing StorageProvider instance.");
-
-        var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = title,
-            AllowMultiple = false
-        });
-
-        if (folders.Count == 0) Debug.WriteLine("FolderSelection Canceled");
-        return folders?.Count >= 1 ? folders[0] : null;
     }
 
     public enum FileOpenerType

@@ -454,13 +454,17 @@ public partial class MainWindowViewModel : ViewModelBase
         if (await AskSave()) return;
         try
         {
-            // Linux: GTK file picker's pattern matching is unreliable for the Track
-            // type filter, so we use a folder picker and let the editor find
-            // track.* (or any audio) in the chosen directory.
-            var folder = await FileIOManager.DoOpenFolderPickerAsync("Select folder for new chart");
-            if (folder is null) return;
-            var directory = folder.TryGetLocalPath();
-            if (directory is null) return;
+            // Linux: GTK file picker's pattern matching is unreliable, so we open
+            // a plain file picker (no filter) and use the selected file's parent
+            // directory as the chart folder. The user can pick any file
+            // (track.mp3, track.ogg, or anything else) — only the directory matters.
+            var file = await FileIOManager.DoOpenFilePickerAsync(FileIOManager.FileOpenerType.Track);
+            if (file is null) return;
+            var selectedPath = file.TryGetLocalPath();
+            if (selectedPath is null) return;
+            var directory = Directory.Exists(selectedPath)
+                ? selectedPath
+                : new FileInfo(selectedPath).Directory!.FullName;
             var maidataPath = Path.Combine(directory, "maidata.txt");
             if (File.Exists(maidataPath))
             {
@@ -484,14 +488,17 @@ public partial class MainWindowViewModel : ViewModelBase
         if (await AskSave()) return;
         try
         {
-            // Linux: prefer a folder picker (the chart lives in a directory
-            // containing maidata.txt) — falls back to the maidata.txt file
-            // picker if the user picks a single file.
-            var folder = await FileIOManager.DoOpenFolderPickerAsync("Select chart folder (containing maidata.txt)");
-            if (folder is null) return;
-            var directory = folder.TryGetLocalPath();
-            if (directory is null) return;
-            var maidataPath = Path.Combine(directory, "maidata.txt");
+            // Linux: GTK file picker's pattern matching is unreliable, so we open
+            // a plain file picker (no filter). The user picks any file:
+            //   - if it's maidata.txt, use it directly
+            //   - otherwise, look for maidata.txt in the same directory
+            var file = await FileIOManager.DoOpenFilePickerAsync(FileIOManager.FileOpenerType.Maidata);
+            if (file is null) return;
+            var selectedPath = file.TryGetLocalPath();
+            if (selectedPath is null) return;
+            var maidataPath = Path.GetFileName(selectedPath) == "maidata.txt"
+                ? selectedPath
+                : Path.Combine(new FileInfo(selectedPath).Directory!.FullName, "maidata.txt");
             if (!File.Exists(maidataPath))
             {
                 await Utils.MessageBox.ShowWindowDialogAsync(
