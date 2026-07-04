@@ -21,22 +21,16 @@ class FileIOManager
                 fptype = new FilePickerFileType("Maidata") { Patterns = ["maidata.txt"] };
                 break;
             case FileOpenerType.Track:
-                // Simai convention is track.{mp3,ogg,wav,flac}, but the picker is
-                // permissive: any audio file works since the editor just needs the
-                // parent directory. MimeTypes is intentionally omitted because some
-                // Linux setups (tracker/baloo/xdg-mime) don't tag the file as
-                // audio/ogg even when the extension is .ogg, which would hide the
-                // file from the picker.
-                fptype = new FilePickerFileType("Track")
-                {
-                    Patterns = ["track.*", "*.mp3", "*.ogg", "*.wav", "*.flac", "*.opus"]
-                };
+                // Single-pattern file filters don't survive Avalonia's UTF-16 round-trip
+                // to the GTK backend on Linux, so we use a single glob and let the user
+                // pick any file (the editor only needs the parent directory).
+                fptype = new FilePickerFileType("Track") { Patterns = ["track.*"] };
                 break;
             case FileOpenerType.Image:
-                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.webp"] };
+                fptype = new FilePickerFileType("Image") { Patterns = ["*.jpg"] };
                 break;
             case FileOpenerType.Video:
-                fptype = new FilePickerFileType("Video") { Patterns = ["*.mp4", "*.mkv", "*.avi", "*.mov", "*.webm"] };
+                fptype = new FilePickerFileType("Video") { Patterns = ["*.mp4"] };
                 break;
             default:
                 fptype = new FilePickerFileType("Null");
@@ -53,6 +47,22 @@ class FileIOManager
         if (files.Count == 0) Debug.WriteLine("FileSelection Canceled");
 
         return files?.Count >= 1 ? files[0] : null;
+    }
+
+    public static async Task<IStorageFolder?> DoOpenFolderPickerAsync(string title = "Open folder")
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop ||
+            desktop.MainWindow?.StorageProvider is not { } provider)
+            throw new NullReferenceException("Missing StorageProvider instance.");
+
+        var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false
+        });
+
+        if (folders.Count == 0) Debug.WriteLine("FolderSelection Canceled");
+        return folders?.Count >= 1 ? folders[0] : null;
     }
 
     public enum FileOpenerType

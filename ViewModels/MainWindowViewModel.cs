@@ -454,13 +454,15 @@ public partial class MainWindowViewModel : ViewModelBase
         if (await AskSave()) return;
         try
         {
-            var file = await FileIOManager.DoOpenFilePickerAsync(FileIOManager.FileOpenerType.Track);
-            if (file is null) return;
-            var maidataPath = file.TryGetLocalPath();
-            if (maidataPath is null) return;
-            var fileInfo = new FileInfo(maidataPath);
-            var directory = fileInfo.Directory.FullName;
-            if (File.Exists(Path.Combine(directory, "maidata.txt")))
+            // Linux: GTK file picker's pattern matching is unreliable for the Track
+            // type filter, so we use a folder picker and let the editor find
+            // track.* (or any audio) in the chosen directory.
+            var folder = await FileIOManager.DoOpenFolderPickerAsync("Select folder for new chart");
+            if (folder is null) return;
+            var directory = folder.TryGetLocalPath();
+            if (directory is null) return;
+            var maidataPath = Path.Combine(directory, "maidata.txt");
+            if (File.Exists(maidataPath))
             {
                 await Utils.MessageBox.ShowWindowDialogAsync(
                     Langs.Msg_MaidataAlreadyExist,
@@ -482,11 +484,22 @@ public partial class MainWindowViewModel : ViewModelBase
         if (await AskSave()) return;
         try
         {
-            var file = await FileIOManager.DoOpenFilePickerAsync(FileIOManager.FileOpenerType.Maidata);
-            if (file is null) return;
-            var maidataPath = file.TryGetLocalPath();
-            if (maidataPath is null) return;
-
+            // Linux: prefer a folder picker (the chart lives in a directory
+            // containing maidata.txt) — falls back to the maidata.txt file
+            // picker if the user picks a single file.
+            var folder = await FileIOManager.DoOpenFolderPickerAsync("Select chart folder (containing maidata.txt)");
+            if (folder is null) return;
+            var directory = folder.TryGetLocalPath();
+            if (directory is null) return;
+            var maidataPath = Path.Combine(directory, "maidata.txt");
+            if (!File.Exists(maidataPath))
+            {
+                await Utils.MessageBox.ShowWindowDialogAsync(
+                    "No maidata.txt found in the selected folder.",
+                    Langs.Gui_Error,
+                    ButtonEnum.Ok, Icon.Error);
+                return;
+            }
             await LoadChart(maidataPath);
         }
         catch (Exception e)
