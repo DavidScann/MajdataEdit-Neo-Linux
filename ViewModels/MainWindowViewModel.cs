@@ -335,9 +335,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     const int AUTOSAVE_CONTEXT_UPDATE_INTERVAL_MS = 5000;
 
-    public static string SettingsFile => GetPath("Settings.json");
-    public static string CrashFile => GetPath("crash.log");
-    public static string DatabaseFile => GetPath("editor.db");
+    public static string SettingsFile => MajEnv.GetUserConfigPath("Settings.json");
+    public static string CrashFile => MajEnv.GetUserConfigPath("crash.log");
+    public static string DatabaseFile => MajEnv.GetUserConfigPath("editor.db");
     
     public MainWindowViewModel()
     {
@@ -879,7 +879,17 @@ public partial class MainWindowViewModel : ViewModelBase
 #else
             var mmfAudioTimePath = Path.Combine(MajEnv.MajBase, "majdata_time.dat");
 #endif
-            using var mmfAudioTime = MemoryMappedFile.CreateFromFile(mmfAudioTimePath, FileMode.Open);
+            MemoryMappedFile mmfAudioTime;
+            try
+            {
+                mmfAudioTime = MemoryMappedFile.CreateFromFile(mmfAudioTimePath, FileMode.Open);
+            }
+            catch (FileNotFoundException)
+            {
+                Debug.WriteLine($"majdata_time.dat not found at {mmfAudioTimePath} — viewer may not have started yet");
+                IsAnimated = recoverIsAnimated;
+                return;
+            }
             using var mmvAudioTime = mmfAudioTime.CreateViewAccessor();
             
             while (_playerConnection.ViewSummary.State == ViewStatus.Playing &&

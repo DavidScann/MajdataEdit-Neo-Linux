@@ -60,7 +60,12 @@ public partial class MainWindow : Window
             Process.GetProcessesByName("MajdataView").Length <= 0 &&
             Process.GetProcessesByName("Unity").Length <= 0)
         {
-            Process.Start(viewPath);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = viewPath,
+                WorkingDirectory = MajBase,
+                UseShellExecute = false
+            });
         }
 
         // 补全 Mac 常见的环境变量路径（Homebrew 在 Intel 和 Apple Silicon 的路径不同）

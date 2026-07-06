@@ -18,7 +18,10 @@ class FileIOManager
         switch (type)
         {
             case FileOpenerType.Maidata:
-                fptype = new FilePickerFileType("Maidata") { Patterns = ["maidata.txt"] };
+                // No filter — show all files. GTK file picker with restrictive
+                // patterns hides files due to MIME database issues on Linux.
+                // The caller validates the selection anyway.
+                fptype = new FilePickerFileType("All files") { Patterns = ["*"] };
                 break;
             case FileOpenerType.Track:
                 // No filter — show all files. Validation is done in the caller:
