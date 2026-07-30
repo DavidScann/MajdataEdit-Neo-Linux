@@ -4,7 +4,6 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
-using Avalonia.Threading;
 using MajdataEdit_Neo.Models;
 using MajSimai;
 using SkiaSharp;
@@ -127,7 +126,7 @@ class SimaiVisualizerControl : Control
     {
         ClipToBounds = true;
 
-        AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelProperty, SimaiChartProperty, OffsetProperty, CaretTimeProperty);
+        AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelProperty, SimaiChartProperty, OffsetProperty, CaretTimeProperty, IsAnimatedProperty, SignaturesProperty);
     }
     class CustomDrawOp : ICustomDrawOperation
     {
@@ -532,6 +531,5 @@ class SimaiVisualizerControl : Control
     {
         context.Custom(new CustomDrawOp(new Rect(0, 0, Bounds.Width, Bounds.Height),
             TrackIf, Time, ZoomLevel, SimaiChart, Signatures, Offset, CaretTime, IsAnimated));
-        Dispatcher.UIThread.InvokeAsync(InvalidateVisual, DispatcherPriority.Background);
     }
 }
