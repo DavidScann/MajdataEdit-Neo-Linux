@@ -30,9 +30,19 @@ jobs:
           TAG=$(gh release view --repo DavidScann/MajdataViewX --json tagName --jq .tagName 2>/dev/null || echo "")
           if [[ -n "$TAG" ]]; then
             gh release download "$TAG" --repo DavidScann/MajdataViewX \
-              --pattern "MajdataView-*.zip" \
-              --dir /tmp/unity-player --clobber
-            unzip -o /tmp/unity-player/*.zip -d publish/
+              --pattern "*.zip" --dir /tmp/unity-player --clobber
+            ZIP=$(ls /tmp/unity-player/*.zip 2>/dev/null | head -1)
+            if [[ -n "$ZIP" ]]; then
+              unzip -o "$ZIP" -d /tmp/unity-extracted
+              EXTRACTED_DIR=$(ls -d /tmp/unity-extracted/*/ 2>/dev/null | head -1)
+              if [[ -n "$EXTRACTED_DIR" ]]; then
+                for f in MajdataView MajdataView_Data GameAssembly.so UnityPlayer.so libdecor-0.so.0 libdecor-cairo.so; do
+                  if [[ -e "$EXTRACTED_DIR/$f" ]]; then
+                    cp -r "$EXTRACTED_DIR/$f" publish/
+                  fi
+                done
+              fi
+            fi
           else
             echo "No Unity player found. Building editor-only release."
           fi
@@ -48,6 +58,9 @@ jobs:
           cp -r publish/editor/* "$OUTDIR/"
           if [[ -d publish/MajdataView ]]; then
             cp -r publish/MajdataView publish/MajdataView_Data publish/GameAssembly.so publish/UnityPlayer.so "$OUTDIR/"
+            for f in libdecor-0.so.0 libdecor-cairo.so; do
+              [[ -f "publish/$f" ]] && cp "publish/$f" "$OUTDIR/"
+            done
           fi
           cp -r BinaryAssets/Skin BinaryAssets/SFX "$OUTDIR/"
           echo "$TAG" > "$OUTDIR/VERSION"
@@ -60,6 +73,7 @@ jobs:
       - name: Create release
         run: |
           gh release create "${{ env.TAG }}" "${{ env.ZIP_PATH }}" \
+            --repo DavidScann/MajdataViewX \
             --title "MajdataX Linux ${{ env.TAG }}" \
             --notes "See commits: https://github.com/${{ github.repository }}/commits/${{ env.TAG }}"
         env:
