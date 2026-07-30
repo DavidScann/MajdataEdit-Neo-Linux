@@ -1006,6 +1006,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _internalLocalAutoSaveContext.RawFilePath = Path.Combine(_maidataDir, "maidata.txt");
         _internalLocalAutoSaveContext.WorkingPath = Path.Combine(_maidataDir, ".autosave");
         _internalGlobalAutoSaveContext.RawFilePath = Path.Combine(_maidataDir, "maidata.txt");
+        _internalGlobalAutoSaveContext.WorkingPath = Path.Combine(_maidataDir, ".autosave");
     }
 
     void LoadEditRecord()
