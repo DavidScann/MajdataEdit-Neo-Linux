@@ -911,6 +911,7 @@ public partial class MainWindowViewModel : ViewModelBase
                         SeekToDocPos(point, _textEditor);
                     });
                 }
+                await Task.Delay(16);
             }
             if (recoverIsAnimated)
                 IsAnimated = true;
