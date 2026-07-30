@@ -214,22 +214,28 @@ public partial class MainWindowViewModel : ViewModelBase
 
         _fumenDocument.Text = OriginFumen;
     }
-    public async Task SetFumenContent(string content)
+    public Task SetFumenContent(string content)
     {
-        if (CurrentSimaiFile is null) return;
+        if (CurrentSimaiFile is null) return Task.CompletedTask;
         content ??= string.Empty;
 
         CurrentChartMetadata[SelectedDifficulty].Fumen = content;
-        OnPropertyChanged(nameof(CurrentSimaiFile));
-        try
-        {
-            CurrentChartData = await SimaiParser.ParseChartAsync(string.Empty, string.Empty, content);
-            //IsSaved = true;
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine(ex);
-        }
+        IsSaved = OriginFumen == content;
+
+        _ = SimaiParser.ParseChartAsync(string.Empty, string.Empty, content)
+            .ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                {
+                    Dispatcher.UIThread.Post(() => CurrentChartData = t.Result);
+                }
+                else if (t.Exception is not null)
+                {
+                    Debug.WriteLine(t.Exception.InnerException?.Message ?? t.Exception.Message);
+                }
+            });
+
+        return Task.CompletedTask;
     }
     //------connection
     public bool IsConnected
