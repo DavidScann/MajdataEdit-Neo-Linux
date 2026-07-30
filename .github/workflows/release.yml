@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ secrets.ASSETS_PAT }}
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build editor
+        run: dotnet publish -c Release -r linux-x64 --self-contained false -o publish/editor
+
+      - name: Download Unity player
+        run: |
+          TAG=$(gh release view --repo DavidScann/MajdataViewX --json tagName --jq .tagName 2>/dev/null || echo "")
+          if [[ -n "$TAG" ]]; then
+            gh release download "$TAG" --repo DavidScann/MajdataViewX \
+              --pattern "MajdataView-*.zip" \
+              --dir /tmp/unity-player --clobber
+            unzip -o /tmp/unity-player/*.zip -d publish/
+          else
+            echo "No Unity player found. Building editor-only release."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_PAT }}
+
+      - name: Bundle release ZIP
+        run: |
+          TAG="v6.0.0-linux.${{ github.run_number }}"
+          OUTDIR="/tmp/majdata-release-$TAG/MajdataX-Linux-${TAG}"
+          mkdir -p "$OUTDIR"
+
+          cp -r publish/editor/* "$OUTDIR/"
+          if [[ -d publish/MajdataView ]]; then
+            cp -r publish/MajdataView publish/MajdataView_Data publish/GameAssembly.so publish/UnityPlayer.so "$OUTDIR/"
+          fi
+          cp -r BinaryAssets/Skin BinaryAssets/SFX "$OUTDIR/"
+          echo "$TAG" > "$OUTDIR/VERSION"
+
+          cd /tmp/majdata-release-$TAG
+          zip -r "/tmp/MajdataX-Linux-${TAG}.zip" "MajdataX-Linux-${TAG}/"
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          echo "ZIP_PATH=/tmp/MajdataX-Linux-${TAG}.zip" >> $GITHUB_ENV
+
+      - name: Create release
+        run: |
+          gh release create "${{ env.TAG }}" "${{ env.ZIP_PATH }}" \
+            --title "MajdataX Linux ${{ env.TAG }}" \
+            --notes "See commits: https://github.com/${{ github.repository }}/commits/${{ env.TAG }}"
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_PAT }}

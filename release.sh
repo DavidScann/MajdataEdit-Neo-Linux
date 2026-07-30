@@ -21,6 +21,7 @@ fi
 TAG="$1"
 UNITY_DIR="${2:-"$(dirname "$0")/../MajdataViewX/build/bin/Release"}"
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
+ASSETS_DIR="$REPO_ROOT/BinaryAssets"
 
 OUTDIR="/tmp/majdata-release-$TAG"
 OUTDIR_ZIP="${OUTDIR}/MajdataX-Linux-${TAG}"
@@ -44,22 +45,23 @@ done
 for f in libdecor-0.so.0 libdecor-cairo.so libbassopus.so; do
   if [[ -e "$UNITY_DIR/../$f" ]]; then
     cp "$UNITY_DIR/../$f" "$OUTDIR_ZIP/"
-  elif [[ -e "/home/davidscann/Games/MajdataX-Linux-v6.0.0-linux.1/$f" ]]; then
-    cp "/home/davidscann/Games/MajdataX-Linux-v6.0.0-linux.1/$f" "$OUTDIR_ZIP/"
   else
-    echo "WARNING: $f not found" >&2
+    echo "WARNING: $f not found in Unity build directory" >&2
   fi
 done
 
-# 4. Copy binary assets (Skin/, SFX/) - these are NOT in git
-ASSETS_SRC="/home/davidscann/Games/MajdataX-Linux-v6.0.0-linux.1"
-if [[ -d "$ASSETS_SRC/Skin" ]]; then
-  echo "==> Copying Skin/ from $ASSETS_SRC..."
-  cp -r "$ASSETS_SRC/Skin" "$OUTDIR_ZIP/"
+# 4. Copy binary assets (Skin/, SFX/) from submodule
+if [[ -d "$ASSETS_DIR/Skin" ]]; then
+  echo "==> Copying Skin/ from $ASSETS_DIR..."
+  cp -r "$ASSETS_DIR/Skin" "$OUTDIR_ZIP/"
+else
+  echo "WARNING: $ASSETS_DIR/Skin not found (submodule not initialized?)" >&2
 fi
-if [[ -d "$ASSETS_SRC/SFX" ]]; then
-  echo "==> Copying SFX/ from $ASSETS_SRC..."
-  cp -r "$ASSETS_SRC/SFX" "$OUTDIR_ZIP/"
+if [[ -d "$ASSETS_DIR/SFX" ]]; then
+  echo "==> Copying SFX/ from $ASSETS_DIR..."
+  cp -r "$ASSETS_DIR/SFX" "$OUTDIR_ZIP/"
+else
+  echo "WARNING: $ASSETS_DIR/SFX not found (submodule not initialized?)" >&2
 fi
 
 # 5. VERSION file

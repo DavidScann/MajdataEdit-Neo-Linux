@@ -1,0 +1,3 @@
+[submodule "BinaryAssets"]
+	path = BinaryAssets
+	url = https://github.com/DavidScann/MajdataX-Assets.git
