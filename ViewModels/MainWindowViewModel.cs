@@ -222,6 +222,8 @@ public partial class MainWindowViewModel : ViewModelBase
         CurrentChartMetadata[SelectedDifficulty].Fumen = content;
         IsSaved = OriginFumen == content;
 
+        ScheduleAutosaveContentUpdate();
+
         _ = SimaiParser.ParseChartAsync(string.Empty, string.Empty, content)
             .ContinueWith(t =>
             {
@@ -1065,20 +1067,34 @@ public partial class MainWindowViewModel : ViewModelBase
                 else
                     IsFumenContextChanged = true;
             }
-            lock (_syncLock)
-            {
-                if ((DateTime.Now - _lastUpdateAutoSaveContextTime).TotalMilliseconds < AUTOSAVE_CONTEXT_UPDATE_INTERVAL_MS)
-                    return;
-                else if (_isUpdatingAutoSaveContext)
-                    return;
-                _isUpdatingAutoSaveContext = true;
-                _lastUpdateAutoSaveContextTime = DateTime.Now;
-            }
+        }
+    }
+    void ScheduleAutosaveContentUpdate()
+    {
+        if (CurrentSimaiFile is null) return;
+        lock (_syncLock)
+        {
+            if ((DateTime.Now - _lastUpdateAutoSaveContextTime).TotalMilliseconds < AUTOSAVE_CONTEXT_UPDATE_INTERVAL_MS)
+                return;
+            if (_isUpdatingAutoSaveContext)
+                return;
+            _isUpdatingAutoSaveContext = true;
+            _lastUpdateAutoSaveContextTime = DateTime.Now;
+        }
 
+        _ = Task.Run(async () =>
+        {
             try
             {
-                if (CurrentSimaiFile is null)
-                    return;
+                for (var i = 0; i < 7; i++)
+                {
+                    CurrentSimaiFile.Charts[i] = new SimaiChart(
+                        CurrentChartMetadata[i].Level,
+                        CurrentChartMetadata[i].Designer,
+                        CurrentChartMetadata[i].Fumen,
+                        ReadOnlySpan<SimaiTimingPoint>.Empty);
+                }
+
                 var maidata = await SimaiParser.DeparseAsync(CurrentSimaiFile);
                 _internalAutoSaveContentProvider.Content = maidata;
             }
@@ -1090,23 +1106,8 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 _isUpdatingAutoSaveContext = false;
             }
-
-        }
+        });
     }
-    //void OnAutoSaveExecuted(object? sender)
-    //{
-    //    if (!_fumenContentChangedSyncLock.TryEnter())
-    //        return;
-    //    try
-    //    {
-    //        IsFumenContextChanged = false;
-    //        OriginFumen = CurrentFumen;
-    //    }
-    //    finally
-    //    {
-    //        _fumenContentChangedSyncLock.Exit();
-    //    }
-    //}
     public void AboutButtonClicked(int index)
     {
         switch (index)
