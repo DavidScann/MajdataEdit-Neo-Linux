@@ -335,9 +335,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     const int AUTOSAVE_CONTEXT_UPDATE_INTERVAL_MS = 5000;
 
-    public static string SettingsFile => MajEnv.GetUserConfigPath("Settings.json");
-    public static string CrashFile => MajEnv.GetUserConfigPath("crash.log");
-    public static string DatabaseFile => MajEnv.GetUserConfigPath("editor.db");
+    public static string SettingsFile => MajEnv.GetUserDataPath("Settings.json");
+    public static string CrashFile => MajEnv.GetUserDataPath("crash.log");
+    public static string DatabaseFile => MajEnv.GetUserDataPath("editor.db");
     
     public MainWindowViewModel()
     {
