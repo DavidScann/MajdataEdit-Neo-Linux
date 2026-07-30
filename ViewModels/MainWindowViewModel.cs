@@ -611,6 +611,10 @@ public partial class MainWindowViewModel : ViewModelBase
 
         _maidataDir = directory;
         File.Create(Path.Combine(_maidataDir, "maidata.txt"));
+        for (var i = 0; i < 7; i++)
+            CurrentChartMetadata[i] = new MutSimaiChartMetadata();
+        CurrentChartData = null;
+        Signatures = [(0, 4, 4)];
         var levels = new SimaiChart[7];
         for (var i = 0; i < 7; i++)
             levels[i] = new SimaiChart(string.Empty, string.Empty, string.Empty, []);
