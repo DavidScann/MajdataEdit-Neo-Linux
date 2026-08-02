@@ -277,7 +277,7 @@
     <value>Output FPS</value>
   </data>
   <data name="Set_ResizeBg" xml:space="preserve">
-    <value>Resize BG</value>
+    <value>FullScreen BG</value>
   </data>
   <data name="Set_GlobalAudioOffset" xml:space="preserve">
     <value>Global Audio Offset</value>
@@ -325,7 +325,7 @@
     <value>Disconnected</value>
   </data>
   <data name="Status_Compressing" xml:space="preserve">
-    <value>Compressing video...</value>
+    <value>Compressing video... (Press Esc to cancel)</value>
   </data>
   <data name="Status_CompressComplete" xml:space="preserve">
     <value>Video compression complete</value>
@@ -409,13 +409,10 @@ Do you want to download the latest update of Majdata?</value>
     <value>Processing media...</value>
   </data>
   <data name="Status_ExtractingAudio" xml:space="preserve">
-    <value>Extracting audio...</value>
+    <value>Extracting audio... (Press Esc to cancel)</value>
   </data>
   <data name="Gui_NewChartFromVideo" xml:space="preserve">
     <value>New Chart From Video</value>
-  </data>
-  <data name="Error" xml:space="preserve">
-    <value>Error</value>
   </data>
   <data name="Msg_BgTooLarge" xml:space="preserve">
     <value>bg.mp4 is too large, Compress?</value>
@@ -431,5 +428,47 @@ Do you want to download the latest update of Majdata?</value>
   </data>
   <data name="Gui_PlaybackSpeed" xml:space="preserve">
     <value>Speed</value>
+  </data>
+  <data name="Set_ShowHand" xml:space="preserve">
+    <value>Show Autoplay's Hand</value>
+  </data>
+  <data name="Set_WordWrap" xml:space="preserve">
+    <value>Word Wrap</value>
+  </data>
+  <data name="Gui_Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Msg_AskCloseView" xml:space="preserve">
+    <value>Close View?</value>
+  </data>
+  <data name="Set_MineAutoSlide" xml:space="preserve">
+    <value>Mine Slide Autoplay</value>
+  </data>
+  <data name="Set_BackgroundOutsideDim" xml:space="preserve">
+    <value>Outside Background Dim</value>
+  </data>
+  <data name="Win_Recover" xml:space="preserve">
+    <value>Autosave Recover</value>
+  </data>
+  <data name="Gui_Recover" xml:space="preserve">
+    <value>Recover</value>
+  </data>
+  <data name="Msg_RecoverFailed" xml:space="preserve">
+    <value>Failed to recover the autosave file.</value>
+  </data>
+  <data name="Msg_NoAutoSaveFound" xml:space="preserve">
+    <value>No autosave files are available.</value>
+  </data>
+  <data name="Gui_AutoSaves" xml:space="preserve">
+    <value>Autosaves</value>
+  </data>
+  <data name="Gui_Global" xml:space="preserve">
+    <value>Global</value>
+  </data>
+  <data name="Gui_Local" xml:space="preserve">
+    <value>Local</value>
+  </data>
+  <data name="Set_ExportQuality" xml:space="preserve">
+    <value>Export Quality</value>
   </data>
 </root>

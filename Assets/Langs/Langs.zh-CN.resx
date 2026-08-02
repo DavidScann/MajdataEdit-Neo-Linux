@@ -187,7 +187,7 @@
     <value>BPM 测速</value>
   </data>
   <data name="Gui_CompressBgVideo" xml:space="preserve">
-    <value>压缩 bg.mp4</value>
+    <value>压缩背景视频</value>
   </data>
   <data name="Gui_About" xml:space="preserve">
     <value>关于</value>
@@ -203,9 +203,6 @@
   </data>
   <data name="Gui_Error" xml:space="preserve">
     <value>Error</value>
-  </data>
-  <data name="Gui_PlaybackSpeed" xml:space="preserve">
-    <value>Speed</value>
   </data>
   <data name="Gui_FollowCursor" xml:space="preserve">
     <value>跟随光标</value>
@@ -328,7 +325,7 @@
     <value>已断开连接</value>
   </data>
   <data name="Status_Compressing" xml:space="preserve">
-    <value>视频压缩中。。。</value>
+    <value>视频压缩中。。。（按Esc终止）</value>
   </data>
   <data name="Status_CompressComplete" xml:space="preserve">
     <value>视频压缩完成</value>
@@ -409,16 +406,13 @@
     <value>提取失败：{0}</value>
   </data>
   <data name="Status_Processing" xml:space="preserve">
-    <value>处理媒体中...</value>
+    <value>处理媒体中...（按Esc终止）</value>
   </data>
   <data name="Status_ExtractingAudio" xml:space="preserve">
-    <value>提取音频中...</value>
+    <value>提取音频中...（按Esc终止）</value>
   </data>
   <data name="Gui_NewChartFromVideo" xml:space="preserve">
     <value>从视频新建谱面</value>
-  </data>
-  <data name="Error" xml:space="preserve">
-    <value>错误</value>
   </data>
   <data name="Msg_BgTooLarge" xml:space="preserve">
     <value>bg.mp4体积过大，是否进行压缩？</value>
@@ -431,5 +425,50 @@
   </data>
   <data name="Set_BackgroundImagePath" xml:space="preserve">
     <value>编辑器背景图片</value>
+  </data>
+  <data name="Gui_PlaybackSpeed" xml:space="preserve">
+    <value>Speed</value>
+  </data>
+  <data name="Set_ShowHand" xml:space="preserve">
+    <value>展示Autoplay的手</value>
+  </data>
+  <data name="Set_WordWrap" xml:space="preserve">
+    <value>自动换行</value>
+  </data>
+  <data name="Gui_Info" xml:space="preserve">
+    <value>信息</value>
+  </data>
+  <data name="Msg_AskCloseView" xml:space="preserve">
+    <value>是否关闭View？</value>
+  </data>
+  <data name="Set_MineAutoSlide" xml:space="preserve">
+    <value>Mine Slide 自动推进</value>
+  </data>
+  <data name="Set_BackgroundOutsideDim" xml:space="preserve">
+    <value>圆外背景暗度</value>
+  </data>
+  <data name="Win_Recover" xml:space="preserve">
+    <value>自动保存恢复</value>
+  </data>
+  <data name="Gui_Recover" xml:space="preserve">
+    <value>恢复</value>
+  </data>
+  <data name="Msg_RecoverFailed" xml:space="preserve">
+    <value>自动保存文件恢复失败。</value>
+  </data>
+  <data name="Msg_NoAutoSaveFound" xml:space="preserve">
+    <value>没有可用的自动保存文件。</value>
+  </data>
+  <data name="Gui_AutoSaves" xml:space="preserve">
+    <value>自动保存</value>
+  </data>
+  <data name="Gui_Global" xml:space="preserve">
+    <value>全局</value>
+  </data>
+  <data name="Gui_Local" xml:space="preserve">
+    <value>本地</value>
+  </data>
+  <data name="Set_ExportQuality" xml:space="preserve">
+    <value>导出质量</value>
   </data>
 </root>

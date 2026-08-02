@@ -26,6 +26,7 @@ class FileIOManager
             case FileOpenerType.Track:
                 // No filter — show all files. Validation is done in the caller:
                 // the editor only needs the parent directory of the selected file.
+                // (Linux: GTK MIME filters are unreliable.)
                 fptype = new FilePickerFileType("All files") { Patterns = ["*"] };
                 break;
             case FileOpenerType.Image:
@@ -41,7 +42,7 @@ class FileIOManager
 
         var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions()
         {
-            Title = $"Open {Enum.GetName(typeof(FileOpenerType),type)}",
+            Title = $"Open {Enum.GetName(typeof(FileOpenerType), type)}",
             FileTypeFilter = [fptype],
             AllowMultiple = false
         });

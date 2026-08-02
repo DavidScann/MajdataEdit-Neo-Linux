@@ -7,6 +7,9 @@
     { "include": "#hs-modifier" },
     { "include": "#bpm" },
     { "include": "#measure" },
+    { "include": "#slide-code-star" },
+    { "include": "#slide-code-break" },
+    { "include": "#slide-code" },
     { "include": "#slide-with-star" },
     { "include": "#slide-complex" },
     { "include": "#duration" },
@@ -30,9 +33,9 @@
       "match": "^E$"
     },
     "hs-modifier": {
-      "comment": "Hi-Speed modifier like <HS*2>, <HS*-1>, <HS*0.7>",
+      "comment": "Speed modifier like <HS*2>, <SV*1.4>, <HS*-1>",
       "name": "entity.name.tag.hs.simai",
-      "match": "<HS\\*-?[0-9]+\\.?[0-9]*>"
+      "match": "<(?:HS|SV)\\*-?[0-9]+\\.?[0-9]*>"
     },
     "bpm": {
       "comment": "BPM change like (120), (253.25)",
@@ -92,15 +95,30 @@
         }
       ]
     },
+    "slide-code": {
+      "comment": "SlideCode pattern like 5Q9A1P98CQ49K5, 1K2, 7K4 - command letters A/B/C/P/Q with digits 0-9, ending with K+digit",
+      "name": "entity.name.function.slidecode.simai",
+      "match": "[1-8]([ABCPQ][0-9]*)*K[1-8](\\[[^\\]]*\\])?[bxm]*[!?@]?[bxm]*"
+    },
+    "slide-code-star": {
+      "comment": "SlideCode with star connector like *P7K6, *Q1K6, *P77CQ3K2",
+      "name": "entity.name.function.slidecode-star.simai",
+      "match": "\\*(?:[ABCPQ][0-9]*)*K[1-8](\\[[^\\]]*\\])?[bxm]*[!?@]?[bxm]*"
+    },
+    "slide-code-break": {
+      "comment": "SlideCode with break flag like bP46824K3, bQ1K6",
+      "name": "entity.name.function.slidecode-break.simai",
+      "match": "b(?:[ABCPQ][0-9]*)*K[1-8](\\[[^\\]]*\\])?[bxm]*[!?@]?[bxm]*"
+    },
     "slide-with-star": {
       "comment": "Star slide connector like *>6p1, *V53, *<2p5, *-3[0##0.01]",
       "name": "entity.name.function.slide-star.simai",
-      "match": "\\*([<>^\\-qpwszvV][qp]?[1-8*]+)+(\\[[^\\]]*\\])?[bx!m]*"
+      "match": "\\*([<>^\\-qpwszvV][qp]?[1-8*]+)+(\\[[^\\]]*\\])?[bxm]*[!?@]?[bxm]*"
     },
     "slide-complex": {
-      "comment": "Complex slide patterns: 2?>4q2>4q2, 1-4[4:1], 1qq7[0##0.02]b, 7<5[0##0.01]b",
+      "comment": "Complex slide patterns: 2?>4q2>4q2, 1-4[4:1], 1qq7[0##0.02]b, 7<5[0##0.01]b, 5@-6[1:1] (flags b/x/m combinable, at most one of !/?/@)",
       "name": "entity.name.function.slide.simai",
-      "match": "[1-8*][bx!m]*\\??([<>^\\-qpwszvV][qp]?[1-8*]+)+(\\[[^\\]]*\\])?[bx!m]*"
+      "match": "[1-8*][bxm]*[!?@]?[bxm]*([<>^\\-qpwszvV][qp]?[1-8*]+)+(\\[[^\\]]*\\])?[bxm]*[!?@]?[bxm]*"
     },
     "touch-hold": {
       "comment": "Touch hold notes like B2bh[4:2], Cbh[4:2], E4bh, A5bh[1:3]",
@@ -118,14 +136,14 @@
       "match": "[1-8][1-8]?[bx!m]*h(\\[[^\\]]*\\])?[bx!m]*"
     },
     "tap-double": {
-      "comment": "Double tap (each shorthand) like 73, 36, 12, 17b",
+      "comment": "Double tap (each shorthand) like 73, 36, 12, 17b, 2$/6$",
       "name": "entity.name.variable.tap-double.simai",
-      "match": "[1-8][1-8][bx!m]*(?=[,/`\\s\\[\\{\\(<h\\-\\>\\<\\^qpwszvV]|$)"
+      "match": "[1-8][1-8]([bx!m](?![ABCPQ]))*(?:\\$\\$?)?(?=[,/`\\s\\[\\{\\(<h\\-\\>\\<\\^qpwszvV]|$)"
     },
     "tap-single": {
-      "comment": "Single tap like 1, 2b, 3x, 4!, 5bx",
+      "comment": "Single tap like 1, 2b, 3x, 4!, 5bx, 2$, 3$$",
       "name": "entity.name.variable.tap.simai",
-      "match": "[1-8][bx!m]*(?=[,/`\\s\\[\\{\\(<h\\-\\>\\<\\^qpwszvV]|$)"
+      "match": "[1-8]([bx!m](?![ABCPQ]))*(?:\\$\\$?)?(?=[,/`\\s\\[\\{\\(<h\\-\\>\\<\\^qpwszvV]|$)"
     },
     "each-separator": {
       "comment": "Each note separator /",

@@ -1,10 +1,15 @@
+using Semver;
 using System;
 using System.IO;
+using System.Reflection;
 
 namespace MajdataEdit_Neo.Base;
 
 public static class MajEnv
 {
+    private const string ViewCompanyName = "bbben";
+    private const string ViewProductName = "MajdataViewX";
+
     public static string MajBase => AppDomain.CurrentDomain.BaseDirectory;
 
     /// <summary>
@@ -35,4 +40,58 @@ public static class MajEnv
     /// Resolves a read-only bundled asset path (grammars, images, etc).
     /// </summary>
     public static string GetPath(string relativePath) => Path.Combine(MajBase, relativePath);
+
+    public static string MajdataViewPersistentDataPath
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var localAppData = Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData);
+                var appData = Directory.GetParent(localAppData)?.FullName
+                    ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Path.Combine(
+                    appData,
+                    "LocalLow",
+                    ViewCompanyName,
+                    ViewProductName);
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library",
+                    "Application Support",
+                    ViewCompanyName,
+                    ViewProductName);
+            }
+
+            var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (string.IsNullOrWhiteSpace(configHome))
+            {
+                configHome = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".config");
+            }
+            return Path.Combine(
+                configHome,
+                "unity3d",
+                ViewCompanyName,
+                ViewProductName);
+        }
+    }
+
+    public static string MajdataViewTimeFile =>
+        Path.Combine(MajdataViewPersistentDataPath, "majdata_time.dat");
+
+    // Writable files must live in the per-user data dir; the install dir is
+    // read-only on Linux/macOS (e.g. /usr/lib or an immutable AppImage mount).
+    public static string SettingsFile => GetUserDataPath("Settings.json");
+    public static string CrashFile => GetUserDataPath("crash.log");
+    public static string DatabaseFile => GetUserDataPath("editor.db");
+
+    public static readonly string MAJDATA_VERSION_STRING = $"v{Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)}";
+    public static readonly SemVersion MAJDATA_VERSION = SemVersion.Parse(MAJDATA_VERSION_STRING, SemVersionStyles.Any);
 }

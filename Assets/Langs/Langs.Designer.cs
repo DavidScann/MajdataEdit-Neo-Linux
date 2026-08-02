@@ -39,7 +39,7 @@ namespace MajdataEdit_Neo.Assets.Langs {
         internal static global::System.Resources.ResourceManager ResourceManager {
             get {
                 if (object.ReferenceEquals(resourceMan, null)) {
-                    global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("MajdataEdit-Neo.Assets.Langs.Langs", typeof(Langs).Assembly);
+                    global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("MajdataEdit_Neo.Assets.Langs.Langs", typeof(Langs).Assembly);
                     resourceMan = temp;
                 }
                 return resourceMan;
@@ -88,15 +88,6 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
-        ///   查找类似 Error 的本地化字符串。
-        /// </summary>
-        internal static string Error {
-            get {
-                return ResourceManager.GetString("Error", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   查找类似 About 的本地化字符串。
         /// </summary>
         internal static string Gui_About {
@@ -111,6 +102,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         internal static string Gui_Artist {
             get {
                 return ResourceManager.GetString("Gui_Artist", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Autosaves 的本地化字符串。
+        /// </summary>
+        internal static string Gui_AutoSaves {
+            get {
+                return ResourceManager.GetString("Gui_AutoSaves", resourceCulture);
             }
         }
         
@@ -277,11 +277,38 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Global 的本地化字符串。
+        /// </summary>
+        internal static string Gui_Global {
+            get {
+                return ResourceManager.GetString("Gui_Global", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Info 的本地化字符串。
+        /// </summary>
+        internal static string Gui_Info {
+            get {
+                return ResourceManager.GetString("Gui_Info", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Level 的本地化字符串。
         /// </summary>
         internal static string Gui_Level {
             get {
                 return ResourceManager.GetString("Gui_Level", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Local 的本地化字符串。
+        /// </summary>
+        internal static string Gui_Local {
+            get {
+                return ResourceManager.GetString("Gui_Local", resourceCulture);
             }
         }
         
@@ -367,11 +394,29 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Speed 的本地化字符串。
+        /// </summary>
+        internal static string Gui_PlaybackSpeed {
+            get {
+                return ResourceManager.GetString("Gui_PlaybackSpeed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Record 的本地化字符串。
         /// </summary>
         internal static string Gui_Record {
             get {
                 return ResourceManager.GetString("Gui_Record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Recover 的本地化字符串。
+        /// </summary>
+        internal static string Gui_Recover {
+            get {
+                return ResourceManager.GetString("Gui_Recover", resourceCulture);
             }
         }
         
@@ -502,6 +547,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Close View? 的本地化字符串。
+        /// </summary>
+        internal static string Msg_AskCloseView {
+            get {
+                return ResourceManager.GetString("Msg_AskCloseView", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 bg.mp4 is too large, Compress? 的本地化字符串。
         /// </summary>
         internal static string Msg_BgTooLarge {
@@ -604,6 +658,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 No autosave files are available. 的本地化字符串。
+        /// </summary>
+        internal static string Msg_NoAutoSaveFound {
+            get {
+                return ResourceManager.GetString("Msg_NoAutoSaveFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Please enter &apos;(BPM){1},&apos; in the chart first! 的本地化字符串。
         /// </summary>
         internal static string Msg_NoBpmInChart {
@@ -618,6 +681,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         internal static string Msg_NoNewVersion {
             get {
                 return ResourceManager.GetString("Msg_NoNewVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Failed to recover the autosave file. 的本地化字符串。
+        /// </summary>
+        internal static string Msg_RecoverFailed {
+            get {
+                return ResourceManager.GetString("Msg_RecoverFailed", resourceCulture);
             }
         }
         
@@ -667,6 +739,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Outside Background Dim 的本地化字符串。
+        /// </summary>
+        internal static string Set_BackgroundOutsideDim {
+            get {
+                return ResourceManager.GetString("Set_BackgroundOutsideDim", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Break 的本地化字符串。
         /// </summary>
         internal static string Set_Break {
@@ -690,6 +771,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         internal static string Set_ComboStatusType {
             get {
                 return ResourceManager.GetString("Set_ComboStatusType", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Export Quality 的本地化字符串。
+        /// </summary>
+        internal static string Set_ExportQuality {
+            get {
+                return ResourceManager.GetString("Set_ExportQuality", resourceCulture);
             }
         }
         
@@ -739,6 +829,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Mine Slide Autoplay 的本地化字符串。
+        /// </summary>
+        internal static string Set_MineAutoSlide {
+            get {
+                return ResourceManager.GetString("Set_MineAutoSlide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Output FPS 的本地化字符串。
         /// </summary>
         internal static string Set_OutputFps {
@@ -748,11 +847,20 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
-        ///   查找类似 Resize BG 的本地化字符串。
+        ///   查找类似 FullScreen BG 的本地化字符串。
         /// </summary>
         internal static string Set_ResizeBg {
             get {
                 return ResourceManager.GetString("Set_ResizeBg", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Show Autoplay&apos;s Hand 的本地化字符串。
+        /// </summary>
+        internal static string Set_ShowHand {
+            get {
+                return ResourceManager.GetString("Set_ShowHand", resourceCulture);
             }
         }
         
@@ -838,6 +946,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Word Wrap 的本地化字符串。
+        /// </summary>
+        internal static string Set_WordWrap {
+            get {
+                return ResourceManager.GetString("Set_WordWrap", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Busy 的本地化字符串。
         /// </summary>
         internal static string Status_Busy {
@@ -865,7 +982,7 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
-        ///   查找类似 Compressing video... 的本地化字符串。
+        ///   查找类似 Compressing video... (Press Esc to cancel) 的本地化字符串。
         /// </summary>
         internal static string Status_Compressing {
             get {
@@ -892,7 +1009,7 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
-        ///   查找类似 Extracting audio... 的本地化字符串。
+        ///   查找类似 Extracting audio... (Press Esc to cancel) 的本地化字符串。
         /// </summary>
         internal static string Status_ExtractingAudio {
             get {
@@ -978,6 +1095,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         internal static string Win_ChartInfo {
             get {
                 return ResourceManager.GetString("Win_ChartInfo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Autosave Recover 的本地化字符串。
+        /// </summary>
+        internal static string Win_Recover {
+            get {
+                return ResourceManager.GetString("Win_Recover", resourceCulture);
             }
         }
         

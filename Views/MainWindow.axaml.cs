@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -10,13 +11,20 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
 using AvaloniaEdit.TextMate;
 using AvaloniaEdit.Utils;
+using CommunityToolkit.Mvvm.Input;
+using MajdataEdit_Neo.Assets.Langs;
+using MajdataEdit_Neo.Base;
 using MajdataEdit_Neo.Controls;
 using MajdataEdit_Neo.Extensions;
 using MajdataEdit_Neo.Models;
 using MajdataEdit_Neo.Models.SimaiAnalyzer;
+using MajdataEdit_Neo.Types;
 using MajdataEdit_Neo.Types.MajSetting;
+using MajdataEdit_Neo.Types.Plugin;
 using MajdataEdit_Neo.Types.SimaiAnalyzer;
+using MajdataEdit_Neo.Utils;
 using MajdataEdit_Neo.ViewModels;
+using MajdataEdit_Neo.ViewModels.SubModels;
 using MsBox.Avalonia.Enums;
 using System;
 using System.Collections.Generic;
@@ -24,40 +32,56 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
-using MajdataEdit_Neo.Base;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
-using MsBoxIcon = MsBox.Avalonia.Enums.Icon;
 using static MajdataEdit_Neo.Base.MajEnv;
 using static MajdataEdit_Neo.Utils.FFmpegChecker;
+using MsBoxIcon = MsBox.Avalonia.Enums.Icon;
 
 namespace MajdataEdit_Neo.Views;
 
 public partial class MainWindow : Window
 {
-    MainWindowViewModel viewModel => (MainWindowViewModel)DataContext;
-    TextEditor textEditor;
-    TextMarkerService markerService;
-    SimaiVisualizerControl simaiVisual;
+    MainWindowViewModel viewModel => (MainWindowViewModel)DataContext!;
 
-    DispatcherTimer _debounceTimer;
+    //window elements
+    readonly TextEditor textEditor;
+    readonly TextMarkerService markerService;
+
+    readonly SimaiVisualizerControl simaiVisual;
+
+    readonly Button zoomIn, zoomOut;
+
+    readonly NumericUpDown first;
+    readonly NumericUpDown speed;
+
+
+    //behind elements
+    readonly DispatcherTimer _debounceTimer;
+    readonly SemaphoreSlim _analysisGate = new(1, 1);
+    CancellationTokenSource? _analysisCts;
+    PlaybackModel? _subscribedPlayback;
+    bool _isTextChangedBeforeCaretMoving;
+    bool _isHandlingCtrlClick;
+
+
     string? _currentTooltipMessage;
-
     private readonly HashSet<Key> _pressedKeys = new();
-    bool isCtrlKeyDown => _pressedKeys.Contains(Key.LeftCtrl) || _pressedKeys.Contains(Key.RightCtrl);
+    bool IsCtrlKeyDown => _pressedKeys.Contains(Key.LeftCtrl) || _pressedKeys.Contains(Key.RightCtrl);
 
     public MainWindow()
     {
         Console.WriteLine(MajBase);
-        
-        var isMac =  OperatingSystem.IsMacOS();
+
+        var isMac = OperatingSystem.IsMacOS();
         var isLinux = OperatingSystem.IsLinux();
-        
+
         //pull up MajdataView
-        var viewPath = GetPath(isMac || isLinux ? "MajdataView" : "MajdataView.exe");
+        var viewPath = GetPath(isMac || isLinux ? "MajdataViewX" : "MajdataViewX.exe");
         if (File.Exists(viewPath) &&
-            Process.GetProcessesByName("MajdataView").Length <= 0 &&
+            Process.GetProcessesByName("MajdataViewX").Length <= 0 &&
             Process.GetProcessesByName("Unity").Length <= 0)
         {
             Process.Start(new ProcessStartInfo
@@ -68,7 +92,7 @@ public partial class MainWindow : Window
             });
         }
 
-        // 补全 Mac 常见的环境变量路径（Homebrew 在 Intel 和 Apple Silicon 的路径不同）
+        // 补齐mac环境变量
         if (isMac)
         {
             var currentPath = Environment.GetEnvironmentVariable("PATH");
@@ -77,54 +101,174 @@ public partial class MainWindow : Window
         }
 
         InitializeComponent();
+
         //setup editor
-        textEditor = this.FindControl<TextEditor>("Editor");
+        textEditor = this.FindControl<TextEditor>("Editor")!;
         textEditor.TextChanged += TextEditor_TextChanged;
         textEditor.TextArea.TextEntered += TextEditor_TextArea_TextEntered;
         textEditor.TextArea.Caret.PositionChanged += Caret_PositionChanged;
         textEditor.TextArea.AddHandler(InputElement.KeyDownEvent, TextEditor_PreviewKeyDown, RoutingStrategies.Tunnel);
+        textEditor.TextArea.AddHandler(InputElement.PointerPressedEvent, TextEditor_PreviewPointerPressed, RoutingStrategies.Tunnel);
         textEditor.Options.HighlightCurrentLine = true;
         textEditor.Options.EnableTextDragDrop = true;
         var _registryOptions = new RegistryOptions(ThemeName.DarkPlus);
         var _install = TextMate.InstallTextMate(textEditor, _registryOptions);
         var registry = new Registry(_install.RegistryOptions);
         _install.SetGrammarFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "simai.tmLanguage.json"));
-        _debounceTimer = new DispatcherTimer{ Interval = TimeSpan.FromMilliseconds(114.514) };
-        _debounceTimer.Tick += _debounceTimer_Tick;
         markerService = new TextMarkerService(textEditor.Document, textEditor.TextArea.TextView);
         textEditor.TextArea.TextView.BackgroundRenderers.Add(markerService);
         textEditor.PointerMoved += TextEditor_PointerMoved;
         InputMethod.SetIsInputMethodEnabled(textEditor.TextArea, false);
+        ConfigureKeyBindings();
         //setup visualizer
-        simaiVisual = this.FindControl<SimaiVisualizerControl>("SimaiVisual");
+        simaiVisual = this.FindControl<SimaiVisualizerControl>("SimaiVisual")!;
         simaiVisual.PointerWheelChanged += SimaiVisual_PointerWheelChanged;
         simaiVisual.PointerMoved += SimaiVisual_PointerMoved;
-        //zoom buttons
-        this.FindControl<Button>("ZoomIn").Click += ZoomIn_Click;
-        this.FindControl<Button>("ZoomOut").Click += ZoomOut_Click;
-        //control panel
-        First.PointerWheelChanged += First_PointerWheelChanged;
-        Speed.PointerWheelChanged += Speed_PointerWheelChanged;
+        //setup zoom buttons
+        zoomIn = this.FindControl<Button>("ZoomIn")!;
+        zoomIn.Click += ZoomIn_Click;
+        zoomOut = this.FindControl<Button>("ZoomOut")!;
+        zoomOut.Click += ZoomOut_Click;
+        //setup control panel
+        first = this.FindControl<NumericUpDown>("First")!;
+        first.PointerWheelChanged += First_PointerWheelChanged;
+        speed = this.FindControl<NumericUpDown>("Speed")!;
+        speed.PointerWheelChanged += Speed_PointerWheelChanged;
         //this window
-        this.KeyDown += MainWindow_KeyDown;
-        this.KeyUp += MainWindow_KeyUp;
+        this.AddHandler(InputElement.KeyDownEvent, MainWindow_KeyDown, RoutingStrategies.Tunnel, true);
+        this.AddHandler(InputElement.KeyUpEvent, MainWindow_KeyUp, RoutingStrategies.Tunnel, true);
         this.LostFocus += MainWindow_LostFocus;
         this.Closing += MainWindow_Closing;
         this.Loaded += MainWindow_Loaded;
+
+
+        //setup debounce timer
+        _debounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(114.514) };
+        _debounceTimer.Tick += _debounceTimer_Tick;
+    }
+
+    private void ConfigureKeyBindings()
+    {
+        const KeyModifiers ctrl = KeyModifiers.Control;
+        const KeyModifiers ctrlShift = KeyModifiers.Control | KeyModifiers.Shift;
+
+        // Keep the complete shortcut layout here so changes do not get scattered
+        // between XAML, controls, and plugin-generated menu items.
+        var bindings = new (KeyGesture Gesture, Action Execute)[]
+        {
+            (new(Key.S, ctrl), () => viewModel.SaveFileCommand.Execute(null)),
+            (new(Key.Z, ctrl), () => textEditor.Document.UndoStack.Undo()),
+            (new(Key.Y, ctrl), () => textEditor.Document.UndoStack.Redo()),
+
+            (new(Key.C, ctrlShift), () => viewModel.PlayStopCommand.Execute(null)),
+            (new(Key.X, ctrlShift), () => viewModel.PlayPauseCommand.Execute(null)),
+            (new(Key.Z, ctrlShift), () => viewModel.PlayIncludeOpCommand.Execute(null)),
+
+            (new(Key.P, ctrl), () => viewModel.IncreasePlaybackSpeedCommand.Execute(null)),
+            (new(Key.O, ctrl), () => viewModel.DecreasePlaybackSpeedCommand.Execute(null)),
+
+            (new(Key.J, ctrl), () => ExecutePluginAction("mirror_h")),
+            (new(Key.K, ctrl), () => ExecutePluginAction("mirror_v")),
+            (new(Key.L, ctrl), () => ExecutePluginAction("mirror_180")),
+            (new(Key.OemSemicolon, ctrl), () => ExecutePluginAction("rotate_r")),
+            (new(Key.OemQuotes, ctrl), () => ExecutePluginAction("rotate_l"))
+        };
+
+        foreach (var (gesture, execute) in bindings)
+        {
+            KeyBindings.Add(new KeyBinding
+            {
+                Gesture = gesture,
+                Command = new RelayCommand(execute)
+            });
+        }
+    }
+
+    private void ExecutePluginAction(string iconKey)
+    {
+        var action = viewModel.Session.Plugins.PluginItems
+            .OfType<PluginAction>()
+            .FirstOrDefault(item => item.IconKey == iconKey);
+
+        if (action is not null)
+        {
+            ViewModel_RequestPluginActionExecution(action);
+        }
     }
 
     private async void MainWindow_Loaded(object? sender, RoutedEventArgs e)
     {
-        var setting = viewModel.Settings.WindowSetting;
+        var setting = viewModel.Settings.Settings.WindowSetting;
         this.Position = new PixelPoint(setting.PosX, setting.PosY);
         this.Width = setting.Width;
         this.Height = setting.Height;
 
-        if (viewModel.Settings.EditSetting.AutoCheckUpdatesOnStartup)
+        LoadPluginsToMenu();
+        viewModel.RequestPluginActionExecution += ViewModel_RequestPluginActionExecution;
+
+        if (viewModel.Settings.Settings.EditSetting.AutoCheckUpdatesOnStartup)
         {
-            await viewModel.CheckUpdateAsync(true);
+            await viewModel.Update.CheckUpdateAsync(true);
         }
-        await viewModel.ConnectToPlayerAsync();
+        await viewModel.Session.Playback.ConnectToPlayerAsync();
+    }
+
+    private void LoadPluginsToMenu()
+    {
+        MenuItem editMenu = this.FindControl<MenuItem>("EditMenu")!;
+        MenuFlyout editorFlyout = (MenuFlyout)this.FindControl<TextEditor>("Editor")!.ContextFlyout!;
+
+        foreach (var item in viewModel.Session.Plugins.PluginItems)
+        {
+            if (item is PluginAction action)
+            {
+                var geometry = string.IsNullOrEmpty(action.IconKey) ? null
+                    : Converters.IconKeyToStreamGeometryConverter.Instance.Convert(
+                        action.IconKey,
+                        typeof(Avalonia.Media.StreamGeometry),
+                        null,
+                        System.Globalization.CultureInfo.CurrentCulture)
+                    as Avalonia.Media.StreamGeometry;
+
+                var editMenuItem = new MenuItem
+                {
+                    Header = action.Name,
+                    Command = viewModel.ExecutePluginActionCommand,
+                    CommandParameter = action,
+                    Icon = geometry != null ? new PathIcon { Data = geometry } : null
+                };
+                var flyoutMenuItem = new MenuItem
+                {
+                    Header = action.Name,
+                    Command = viewModel.ExecutePluginActionCommand,
+                    CommandParameter = action,
+                    Icon = geometry != null ? new PathIcon { Data = geometry } : null
+                };
+
+                editMenu.Items.Add(editMenuItem);
+                editorFlyout.Items.Add(flyoutMenuItem);
+            }
+            else if (item is PluginMenuSeparator)
+            {
+                editMenu!.Items.Add(new Separator());
+                editorFlyout!.Items.Add(new Separator());
+            }
+        }
+    }
+
+    private void ViewModel_RequestPluginActionExecution(PluginAction action)
+    {
+        if (action.Transform == null) return;
+
+        var selectedText = textEditor.SelectedText;
+        if (!string.IsNullOrEmpty(selectedText))
+        {
+            var newText = action.Transform(selectedText);
+            if (newText != selectedText)
+            {
+                textEditor.Document.Replace(textEditor.SelectionStart, textEditor.SelectionLength, newText);
+            }
+        }
     }
 
     bool haveAsked = false;
@@ -133,11 +277,26 @@ public partial class MainWindow : Window
         if (haveAsked) return;
         e.Cancel = true;
         haveAsked = true;
-        viewModel.SetWindowLastState(this);
-        viewModel.OnWindowClosing();
-        if (!await viewModel.AskSave())
+        viewModel.Settings.SetWindowLastState(this);
+        var shouldClose = !await viewModel.Session.AskSave();
+        if (shouldClose)
         {
-            Process.GetProcessesByName("MajdataView").FirstOrDefault()?.Kill();
+            var viewx = Process.GetProcessesByName("MajdataViewX");
+            if (viewx.Length > 0)
+            {
+                var result = await MessageBox.ShowWindowDialogAsync(
+                    Langs.Msg_AskCloseView,
+                    Langs.Gui_Info,
+                    ButtonEnum.YesNo,
+                    MsBox.Avalonia.Enums.Icon.Info);
+                if (result == ButtonResult.Yes)
+                {
+                    viewx.FirstOrDefault()?.Kill();
+                }
+            }
+
+            DetachEventHandlers();
+            await viewModel.OnWindowClosingAsync();
             this.Close();
         }
         else haveAsked = false;
@@ -148,25 +307,37 @@ public partial class MainWindow : Window
         _pressedKeys.Clear();
     }
 
-    private void MainWindow_KeyUp(object? sender, Avalonia.Input.KeyEventArgs e)
+    private void MainWindow_KeyUp(object? sender, KeyEventArgs e)
     {
         _pressedKeys.Remove(e.Key);
     }
 
-    private void MainWindow_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    private void MainWindow_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && viewModel.Session.Tools.CancelCurrentOperation())
+        {
+            e.Handled = true;
+            return;
+        }
+
         _pressedKeys.Add(e.Key);
     }
 
-    private void Caret_PositionChanged(object? sender, System.EventArgs e)
+    private void Caret_PositionChanged(object? sender, EventArgs e)
     {
-        var seek = textEditor.SelectionStart;
-        viewModel.SetCaretTime(seek, isCtrlKeyDown);
-        viewModel.CaretLine = textEditor.TextArea.Caret.Line;
+        if (_isTextChangedBeforeCaretMoving || _isHandlingCtrlClick)
+        {
+            // _isTextChangedBeforeCaretMoving = false;
+            // in TextEditor_DebouncedTextChanged
+            return;
+        }
+
+        var seek = textEditor.CaretOffset;
+        UpdateCaretPosition(seek, IsCtrlKeyDown);
     }
 
     static double? lastX = null;
-    private void SimaiVisual_PointerMoved(object? sender, Avalonia.Input.PointerEventArgs e)
+    private void SimaiVisual_PointerMoved(object? sender, PointerEventArgs e)
     {
         var point = e.GetCurrentPoint(sender as SimaiVisualizerControl);
         var x = point.Position.X;
@@ -175,30 +346,30 @@ public partial class MainWindow : Window
         var delta = x - lastX;
         if (point.Properties.IsLeftButtonPressed)
         {
-            var docseek = viewModel.SlideTrackTime((float)delta*10f/Width);
-            viewModel.SeekToDocPos(docseek,textEditor);
+            var docseek = viewModel.Session.Playback.SlideTrackTime((float)delta * 10f / Width, viewModel.Session.SongTrackInfo, viewModel.Session.Doc.CurrentChartData, viewModel.Session.Doc.CurrentSimaiFile?.Offset ?? 0);
+            SeekToDocPos(docseek, textEditor);
         }
         lastX = x;
     }
 
     private void ZoomIn_Click(object? sender, RoutedEventArgs e)
     {
-        viewModel.SlideZoomLevel(-0.3f);
+        viewModel.Session.Playback.SlideZoomLevel(-0.3f);
     }
     private void ZoomOut_Click(object? sender, RoutedEventArgs e)
     {
-        viewModel.SlideZoomLevel(0.3f);
+        viewModel.Session.Playback.SlideZoomLevel(0.3f);
     }
 
-    private void First_PointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
+    private void First_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
-        First.Value += (decimal)(e.Delta.Y / 100d);
+        first.Value += (decimal)(e.Delta.Y / 100d);
         e.Handled = true;
     }
 
-    private void Speed_PointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
+    private void Speed_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
-        var value = Speed.Value + (decimal)(e.Delta.Y / 10d);
+        var value = speed.Value + (decimal)(e.Delta.Y / 10d);
         if (value < (decimal)0.1)
         {
             e.Handled = true;
@@ -206,73 +377,147 @@ public partial class MainWindow : Window
         }
         else
         {
-            Speed.Value = value;
+            speed.Value = value;
             e.Handled = true;
         }
     }
 
-    private void SimaiVisual_PointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
+    private void SimaiVisual_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
-        if (isCtrlKeyDown)
+        if (IsCtrlKeyDown)
         {
-            viewModel.SlideZoomLevel(-0.3f * (float)e.Delta.Y);
+            viewModel.Session.Playback.SlideZoomLevel(-0.3f * (float)e.Delta.Y);
         }
         else
         {
-            var docseek = viewModel.SlideTrackTime(e.Delta.Y);
-            viewModel.SeekToDocPos(docseek,textEditor);
+            var docseek = viewModel.Session.Playback.SlideTrackTime(e.Delta.Y, viewModel.Session.SongTrackInfo, viewModel.Session.Doc.CurrentChartData, (viewModel.Session.Doc.CurrentSimaiFile?.Offset ?? 0));
+            SeekToDocPos(docseek, textEditor);
         }
     }
 
-    private void TextEditor_PreviewKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    private void TextEditor_PreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        var area = textEditor.TextArea;
+
         bool hasShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         bool hasCtrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
 
         //fix: when selection is not empty, left/right key will move caret to start/end of selection,
         //instead of moving caret from the start by one char.
-        if (!textEditor.TextArea.Selection.IsEmpty && !hasShift)
+        if (!area.Selection.IsEmpty && !hasShift)
         {
             if (e.Key == Key.Right)
             {
-                int endOffset = textEditor.TextArea.Selection.SurroundingSegment.EndOffset;
-                textEditor.TextArea.Caret.Offset = endOffset;
-                textEditor.TextArea.ClearSelection();
+                int endOffset = area.Selection.SurroundingSegment.EndOffset;
+                area.Caret.Offset = endOffset;
+                area.ClearSelection();
                 e.Handled = true;
             }
             else if (e.Key == Key.Left)
             {
-                int startOffset = textEditor.TextArea.Selection.SurroundingSegment.Offset;
-                textEditor.TextArea.Caret.Offset = startOffset;
-                textEditor.TextArea.ClearSelection();
+                int startOffset = area.Selection.SurroundingSegment.Offset;
+                area.Caret.Offset = startOffset;
+                area.ClearSelection();
                 e.Handled = true;
             }
         }
 
-        //fix: SB avaloniaEdit ate my ctrl+up/down
+        //fix: SB AvaloniaEdit ate my ctrl+up/down
         if (hasCtrl && !hasShift)
         {
             if (e.Key == Key.Up)
             {
-                textEditor.TextArea.Caret.Line = Math.Max(1, textEditor.TextArea.Caret.Line - 1);
-                textEditor.TextArea.Caret.BringCaretToView();
+                EditingCommands.MoveUpByLine.Execute(null, area);
                 e.Handled = true;
             }
             else if (e.Key == Key.Down)
             {
-                textEditor.TextArea.Caret.Line = Math.Min(textEditor.Document.LineCount, textEditor.TextArea.Caret.Line + 1);
-                textEditor.TextArea.Caret.BringCaretToView();
+                EditingCommands.MoveDownByLine.Execute(null, area);
                 e.Handled = true;
             }
         }
+
+        //fix: ctrl+left/right/up/down jumps something, we dont need this
+        if (hasCtrl)
+        {
+            if (hasShift)
+            {
+                switch (e.Key)
+                {
+                    case Key.Left:
+                        EditingCommands.SelectLeftByCharacter.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                    case Key.Right:
+                        EditingCommands.SelectRightByCharacter.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                    case Key.Up:
+                        EditingCommands.SelectUpByLine.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                    case Key.Down:
+                        EditingCommands.SelectDownByLine.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                }
+            }
+            else
+            {
+                switch (e.Key)
+                {
+                    case Key.Left:
+                        EditingCommands.MoveLeftByCharacter.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                    case Key.Right:
+                        EditingCommands.MoveRightByCharacter.Execute(null, area);
+                        e.Handled = true;
+                        break;
+                        // up/down is normal
+                }
+            }
+        }
     }
-    private async void TextEditor_TextChanged(object? sender, System.EventArgs e)
+    private void TextEditor_PreviewPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        //fix: sb avalonia edit 整词拖选
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift) ||
+            !e.GetCurrentPoint(textEditor.TextArea).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var textView = textEditor.TextArea.TextView;
+        var visualPosition = textView.GetPosition(e.GetPosition(textView) + textView.ScrollOffset);
+        if (visualPosition is null)
+        {
+            return;
+        }
+
+        var offset = textEditor.Document.GetOffset(visualPosition.Value.Line, visualPosition.Value.Column);
+        _isHandlingCtrlClick = true;
+        try
+        {
+            textEditor.Select(offset, 0);
+            textEditor.TextArea.Focus();
+        }
+        finally
+        {
+            _isHandlingCtrlClick = false;
+        }
+
+        UpdateCaretPosition(offset, true);
+        e.Handled = true;
+    }
+
+    private void TextEditor_TextChanged(object? sender, EventArgs e)
+    {
+        _analysisCts?.Cancel();
+        _isTextChangedBeforeCaretMoving = true;
         _debounceTimer.Stop();
         _debounceTimer.Start();
-        await viewModel.SetFumenContent(((TextEditor)sender).Text);
-        var seek = textEditor.SelectionStart;
-        viewModel.SetCaretTime(seek, isCtrlKeyDown);
     }
     private void _debounceTimer_Tick(object? sender, EventArgs e)
     {
@@ -281,32 +526,85 @@ public partial class MainWindow : Window
     }
     private async void TextEditor_DebouncedTextChanged()
     {
-        var fumen = viewModel.CurrentFumen;
+        var analysisCts = new CancellationTokenSource();
+        var previousCts = Interlocked.Exchange(ref _analysisCts, analysisCts);
+        previousCts?.Cancel();
+        var cancellationToken = analysisCts.Token;
+        var enteredGate = false;
 
-        var diags = await Task.Run(() => SimaiChecker.Check(fumen));
-        viewModel.SimaiDiagnostics = diags;
-        markerService.UpdateDiags(diags);
-
-        viewModel.Signatures.Clear();
-        if (viewModel.CurrentChartData != null)
+        try
         {
-            var timingList = viewModel.CurrentChartData.CommaTimings;
-            var first = timingList.FirstOrDefault();
-            if (first != default)
+            await _analysisGate.WaitAsync(cancellationToken);
+            enteredGate = true;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await viewModel.Session.Doc.SetFumenContent(textEditor.Text);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var seek = textEditor.CaretOffset;
+            // Text edits update parsed caret timing, but must not seek playback.
+            UpdateCaretPosition(seek, false);
+            _isTextChangedBeforeCaretMoving = false;
+
+            var fumen = viewModel.Session.Doc
+                .CurrentChartMetadata[viewModel.Session.Doc.SelectedDifficulty]
+                .Fumen;
+            var diags = await Task.Run(() =>
             {
-                var lastNum = first.SignatureNumerator;
-                var lastDeno = first.SignatureDenominator;
-                foreach (var timing in timingList)
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = SimaiChecker.Check(fumen);
+                cancellationToken.ThrowIfCancellationRequested();
+                return result;
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            viewModel.Session.Doc.SimaiDiagnostics = diags;
+            markerService.UpdateDiags(diags);
+
+            var signatures = new List<(double, int, int)>();
+            var timingList = viewModel.Session.Doc.CurrentChartData.CommaTimings;
+            if (timingList.Length > 0)
+            {
+                var firstTiming = timingList[0];
+                var lastNum = firstTiming.SignatureNumerator;
+                var lastDeno = firstTiming.SignatureDenominator;
+                signatures.Add((firstTiming.Timing, lastNum, lastDeno));
+
+                for (var i = 1; i < timingList.Length; i++)
                 {
+                    var timing = timingList[i];
                     if (timing.SignatureNumerator != lastNum || timing.SignatureDenominator != lastDeno)
                     {
-                        viewModel.Signatures.Add((timing.Timing, timing.SignatureNumerator, timing.SignatureDenominator));
+                        signatures.Add((timing.Timing, timing.SignatureNumerator, timing.SignatureDenominator));
+                        lastNum = timing.SignatureNumerator;
+                        lastDeno = timing.SignatureDenominator;
                     }
                 }
             }
+            else
+            {
+                signatures.Add((0, 4, 4));
+            }
+
+            viewModel.Session.Doc.Signatures = signatures;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Chart analysis failed: {ex}");
+            _isTextChangedBeforeCaretMoving = false;
+        }
+        finally
+        {
+            if (enteredGate)
+                _analysisGate.Release();
+            Interlocked.CompareExchange(ref _analysisCts, null, analysisCts);
+            analysisCts.Dispose();
         }
     }
-    private void TextEditor_PointerMoved(object? sender, Avalonia.Input.PointerEventArgs e)
+    private void TextEditor_PointerMoved(object? sender, PointerEventArgs e)
     {
         var textView = textEditor.TextArea.TextView;
         var pos = e.GetPosition(textView);
@@ -319,7 +617,7 @@ public partial class MainWindow : Window
             var marker = markerService.GetMarkerAtOffset(offset);
             newMessage = marker?.Message;
         }
-        
+
         if (_currentTooltipMessage != newMessage)
         {
             _currentTooltipMessage = newMessage;
@@ -335,7 +633,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void TextEditor_TextArea_TextEntered(object? sender, Avalonia.Input.TextInputEventArgs e)
+    private void TextEditor_TextArea_TextEntered(object? sender, TextInputEventArgs e)
     {
         if (SimaiCompletionData.SIMAI_COMPLETIONS.ContainsKey(e.Text?[0] ?? '\0'))
         {
@@ -349,7 +647,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void FindReplace_PointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    private async void FindReplace_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (textEditor.SearchPanel.IsOpened)
             textEditor.SearchPanel.Close();
@@ -360,141 +658,64 @@ public partial class MainWindow : Window
             textEditor.SearchPanel.Open();
         }
     }
-
-    private async void MediaQuickProcess_Click(object? sender, RoutedEventArgs e)
+    private void SeekToDocPos(Point position, TextEditor editor)
     {
-        try
+        if (position.Y + 1 > editor.Document.LineCount) return;
+        var offset = editor.Document.GetOffset((int)position.Y + 1, (int)position.X);
+        editor.Select(offset, 0);
+        editor.ScrollTo((int)position.Y + 1, (int)position.X);
+        editor.Focus();
+    }
+
+    private void UpdateCaretPosition(int offset, bool setTrackTime)
+    {
+        viewModel.Session.Playback.SetCaretPosition(
+            offset,
+            textEditor.TextArea.Caret.Line,
+            setTrackTime);
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_subscribedPlayback is not null)
+            _subscribedPlayback.RequestSeekToDocPos -= Playback_RequestSeekToDocPos;
+
+        if (DataContext is MainWindowViewModel vm)
         {
-            if (viewModel.CurrentChartData is null || viewModel.CurrentChartData.CommaTimings.Length == 0)
-            {
-                await Utils.MessageBox.ShowWindowDialogAsync(
-                    Assets.Langs.Langs.Msg_NoBpmInChart,
-                    Assets.Langs.Langs.Gui_Error,
-                    ButtonEnum.Ok, MsBoxIcon.Error);
-                return;
-            }
-
-            var firstTiming = viewModel.CurrentChartData.CommaTimings[0];
-            var bpm = firstTiming.Bpm;
-            var offset = viewModel.Offset;
-
-            var beatsCountBox = this.FindControl<NumericUpDown>("BeatsCountBox");
-            var freezeFrameCheckBox = this.FindControl<CheckBox>("FreezeFrameCheckBox");
-
-            if (beatsCountBox?.Value is null)
-            {
-                await Utils.MessageBox.ShowWindowDialogAsync(
-                    Assets.Langs.Langs.Msg_InvalidBeatsCount,
-                    Assets.Langs.Langs.Gui_Error,
-                    ButtonEnum.Ok, MsBoxIcon.Error);
-                return;
-            }
-
-            var beatsCount = (int)beatsCountBox.Value;
-            var freezeFrame = freezeFrameCheckBox?.IsChecked == true;
-            
-            if (!await EnsureFFmpeg()) return;
-
-            var maidataDir = viewModel.MaidataDir;
-            var audioPath = Path.Combine(maidataDir, "track.mp3");
-            if (!File.Exists(audioPath))
-                audioPath = Path.Combine(maidataDir, "track.ogg");
-
-            viewModel.ShowStatusMessage(Assets.Langs.Langs.Status_Processing);
-
-            await Task.Run(() =>
-            {
-                TrackProcessor.AdjustMediaTime("ffmpeg", audioPath, 60.0 / bpm * beatsCount, offset);
-
-                string? videoPath = null;
-                foreach (var name in new[] { "pv.mp4", "mv.mp4", "bg.mp4" })
-                {
-                    var dir = Path.Combine(maidataDir, name);
-                    if (File.Exists(dir))
-                    {
-                        videoPath = dir;
-                        break;
-                    }
-                }
-
-                if (videoPath != null)
-                {
-                    TrackProcessor.AdjustMediaTime("ffmpeg", videoPath, 60.0 / bpm * beatsCount, offset, freezeFrame);
-                }
-            });
-
-            viewModel.Offset = 0;
-            viewModel.SaveFile();
-            await Task.Delay(30);
-            await viewModel.ReloadFile();
-
-            viewModel.ResetStatusMessage();
-            await Utils.MessageBox.ShowWindowDialogAsync(
-                Assets.Langs.Langs.Msg_MediaProcessComplete,
-                Assets.Langs.Langs.Gui_Success,
-                ButtonEnum.Ok, MsBoxIcon.Success);
-        }
-        catch (Exception ex)
-        {
-            viewModel.ResetStatusMessage();
-            await Utils.MessageBox.ShowWindowDialogAsync(
-                string.Format(Assets.Langs.Langs.Msg_MediaProcessFailed, ex.Message),
-                Assets.Langs.Langs.Gui_Error,
-                ButtonEnum.Ok, MsBoxIcon.Error);
+            _subscribedPlayback = vm.Session.Playback;
+            _subscribedPlayback.RequestSeekToDocPos += Playback_RequestSeekToDocPos;
         }
     }
 
-    private async void NewChartFromVideo_Click(object? sender, RoutedEventArgs e)
+    private void Playback_RequestSeekToDocPos(Point point)
     {
-        try
+        Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel is null) return;
+            SeekToDocPos(point, textEditor);
+        });
+    }
 
-            var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Select Video File",
-                FileTypeFilter = new[]
-                {
-                    new FilePickerFileType("Video Files") { Patterns = new[] { "*.mp4", "*.mkv", "*.avi", "*.mov", "*.flv", "*.wmv" } },
-                    new FilePickerFileType("All Files") { Patterns = new[] { "*.*" } }
-                },
-                AllowMultiple = false
-            });
-
-            if (files.Count == 0) return;
-
-            var file = files[0].TryGetLocalPath();
-            if (file is null) return;
-
-            var parent = Path.GetDirectoryName(file)!;
-            var newFile = Path.Combine(parent, "pv.mp4");
-
-            if (file != newFile)
-            {
-                if (File.Exists(newFile))
-                    File.Delete(newFile);
-                File.Move(file, newFile);
-            }
-
-            if (!await EnsureFFmpeg()) return;
-
-            viewModel.ShowStatusMessage(Assets.Langs.Langs.Status_ExtractingAudio);
-
-            var audioPath = Path.Combine(parent, "track.mp3");
-            await Task.Run(() => TrackProcessor.ExtractAudio("ffmpeg", newFile, audioPath));
-
-            viewModel.ResetStatusMessage();
-            await viewModel.NewChart(parent);
-            viewModel.OpenChartInfoWindow();
-        }
-        catch (Exception ex)
+    private void DetachEventHandlers()
+    {
+        _debounceTimer.Stop();
+        _analysisCts?.Cancel();
+        viewModel.Session.Tools.CancelCurrentOperation();
+        viewModel.RequestPluginActionExecution -= ViewModel_RequestPluginActionExecution;
+        if (_subscribedPlayback is not null)
         {
-            viewModel.ResetStatusMessage();
-            await Utils.MessageBox.ShowWindowDialogAsync(
-                string.Format(Assets.Langs.Langs.Msg_ExtractAudioFailed, ex.Message),
-                Assets.Langs.Langs.Gui_Error,
-                ButtonEnum.Ok, MsBoxIcon.Error);
+            _subscribedPlayback.RequestSeekToDocPos -= Playback_RequestSeekToDocPos;
+            _subscribedPlayback = null;
         }
     }
 }
+
+
+
+
+
+
+
+
+
+

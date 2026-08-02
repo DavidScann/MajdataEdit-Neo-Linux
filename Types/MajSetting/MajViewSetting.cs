@@ -21,6 +21,10 @@ public class MajViewSetting
     [SettingControl(SettingControlType.Numeric, Max = 1, Min = 0, Step = 0.1)]
     public float BackgroundDim { get; set; } = 0.7f;
 
+    [Display(Name = nameof(Langs.Set_BackgroundOutsideDim))]
+    [SettingControl(SettingControlType.Numeric, Max = 1, Min = 0, Step = 0.1)]
+    public float BackgroundOutsideDim { get; set; } = 0.3f;
+
     [Display(Name = nameof(Langs.Set_ComboStatusType))]
     [SettingControl(SettingControlType.Selection,
         Values = new object[] { BgInfoDisplay.None,
@@ -31,6 +35,7 @@ public class MajViewSetting
                                 BgInfoDisplay.AchievementClassical,
                                 BgInfoDisplay.AchievementClassical_100,
                                 BgInfoDisplay.DXScore,
+                                BgInfoDisplay.DXScore_Dec,
                                 BgInfoDisplay.S_Border,
                                 BgInfoDisplay.SS_Border,
                                 BgInfoDisplay.SSS_Border},
@@ -41,6 +46,7 @@ public class MajViewSetting
                                 "Achievement - (Deluxe, 101)",
                                 "Achievement + (Classic)",
                                 "Achievement - (Classic, 100)",
+                                "Deluxe Score +",
                                 "Deluxe Score -",
                                 "S Border",
                                 "SS Border",
@@ -48,37 +54,42 @@ public class MajViewSetting
     public BgInfoDisplay ComboStatusType { get; set; } = BgInfoDisplay.Combo;
 
 
-    [Display(Name = nameof(Langs.Set_JudgeDisplayMode))]
-    [SettingControl(SettingControlType.Selection,
-        Values = new object[] { JudgeDisplayMode.None,
-                                JudgeDisplayMode.FastLate,
-                                JudgeDisplayMode.Level,
-                                JudgeDisplayMode.Both },
-        Labels = new[] {        "None",
-                                "Fast/Late Only",
-                                "Level Only",
-                                "Both" })]
-    public JudgeDisplayMode JudgeDisplayMode { get; set; } = JudgeDisplayMode.Both;
-
-
     [Display(Name = nameof(Langs.Set_AutoMode))]
     [SettingControl(SettingControlType.Selection,
         Values = new object[] { AutoPlayMode.Enable,
-                                AutoPlayMode.DJAuto,
+                                AutoPlayMode.DJAutoButton,
+                                AutoPlayMode.DJAutoSensor,
                                 AutoPlayMode.Random,
                                 AutoPlayMode.Disable },
         Labels = new[] {        "Enable",
+                                "DJAuto (Btn)",
                                 "DJAuto",
                                 "Random",
                                 "Disable" })]
     public AutoPlayMode AutoMode { get; set; } = AutoPlayMode.Enable;
 
 
+    [Display(Name = nameof(Langs.Set_ShowHand))]
+    [SettingControl(SettingControlType.Toggle)]
+    public bool ShowHand { get; set; } = false;
+
+
     [Display(Name = nameof(Langs.Set_OutputFps))]
     [SettingControl(SettingControlType.Numeric, Max = 1000, Min = 0, Step = 30)]
     public int OutputFps { get; set; } = 60;
 
-    [SettingUnbrowsable]
+    [Display(Name = nameof(Langs.Set_ExportQuality))]
+    [SettingControl(SettingControlType.Selection,
+    Values = new object[] {     ExportQuality.Low,
+                                ExportQuality.Medium,
+                                ExportQuality.High,
+                                ExportQuality.Ultra },
+    Labels = new[] {            "Low",
+                                "Medium",
+                                "High",
+                                "Ultra" })]
+    public ExportQuality ExportQuality { get; set; } = ExportQuality.High;
+
     [Display(Name = nameof(Langs.Set_ResizeBg))]
     [SettingControl(SettingControlType.Toggle)]
     public bool ResizeBg { get; set; } = false;
@@ -98,10 +109,9 @@ public class MajViewSetting
     [Display(Name = nameof(Langs.Set_LegacySlideLayer))]
     [SettingControl(SettingControlType.Toggle)]
     public bool LegacySlideLayer { get; set; } = false;
-
-    [Display(Name = nameof(Langs.Set_ButtonFirst))]
+    [Display(Name = nameof(Langs.Set_MineAutoSlide))]
     [SettingControl(SettingControlType.Toggle)]
-    public bool ButtonFirst { get; set; } = false;
+    public bool MineAutoSlide { get; set; } = true;
 }
 
 public enum BgInfoDisplay
@@ -114,6 +124,7 @@ public enum BgInfoDisplay
     AchievementClassical,
     AchievementClassical_100,
     DXScore,
+    DXScore_Dec,
     S_Border,
     SS_Border,
     SSS_Border,

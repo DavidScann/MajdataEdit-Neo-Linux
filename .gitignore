@@ -406,6 +406,8 @@ riderPublish.xml
 
 #Claude Code
 .claude/
+# Local agent state
+/.mimocode
 # Unity build/cache output
 Library/
 ProjectSettings/

@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading.Tasks;
 using MajdataEdit_Neo.ViewModels;
 using MajdataEdit_Neo.Views;
+using MajdataEdit_Neo.Base;
 
 namespace MajdataEdit_Neo;
 
@@ -26,7 +27,7 @@ sealed class Program
 
     static void LogCrashed(Exception ex)
     {
-        File.WriteAllText(MainWindowViewModel.CrashFile, $"{ex.Message}\n{ex.StackTrace}\n\n" +
+        File.WriteAllText(MajEnv.CrashFile, $"{ex.Message}\n{ex.StackTrace}\n\n" +
             $"inner:{ex.InnerException?.Message}\n{ex.InnerException?.StackTrace}");
     }
 
