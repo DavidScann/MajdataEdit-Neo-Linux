@@ -12,9 +12,10 @@ class TrackReader : IDisposable
     {
         // Linux: load BASS plugin for Opus support before Init.
         // libbassopus.so is expected in the same directory as libbass.so.
+        // ManagedBass on Linux requires the full filename including ".so".
         if (OperatingSystem.IsLinux())
         {
-            try { Bass.PluginLoad("libbassopus"); } catch { /* plugin optional */ }
+            try { Bass.PluginLoad("libbassopus.so"); } catch { /* plugin optional */ }
         }
         Bass.Init(Bass.NoSoundDevice);
     }
