@@ -36,11 +36,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Avalonia" Version="12.0.4" />
+		<PackageReference Include="Avalonia" Version="12.1.1" />
 		<PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-		<PackageReference Include="Avalonia.Desktop" Version="12.0.4" />
-		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.4" />
-		<PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.4" />
+		<PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
+		<PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.1" />
 		<!--Avalonia 12.0 no longer ships an Avalonia.Diagnostics package; the legacy 11.3.x Diagnostics
 		auto-hooked F12 and threw TypeLoadException on Chrome.TitleBar (removed in 12.0). Dropped.-->
 		<PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0" />
