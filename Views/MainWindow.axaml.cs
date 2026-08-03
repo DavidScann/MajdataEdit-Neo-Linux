@@ -9,7 +9,6 @@ using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
-using AvaloniaEdit.TextMate;
 using AvaloniaEdit.Utils;
 using CommunityToolkit.Mvvm.Input;
 using MajdataEdit_Neo.Assets.Langs;
@@ -34,8 +33,6 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using TextMateSharp.Grammars;
-using TextMateSharp.Registry;
 using static MajdataEdit_Neo.Base.MajEnv;
 using static MajdataEdit_Neo.Utils.FFmpegChecker;
 using MsBoxIcon = MsBox.Avalonia.Enums.Icon;
@@ -111,10 +108,9 @@ public partial class MainWindow : Window
         textEditor.TextArea.AddHandler(InputElement.PointerPressedEvent, TextEditor_PreviewPointerPressed, RoutingStrategies.Tunnel);
         textEditor.Options.HighlightCurrentLine = true;
         textEditor.Options.EnableTextDragDrop = true;
-        var _registryOptions = new RegistryOptions(ThemeName.DarkPlus);
-        var _install = TextMate.InstallTextMate(textEditor, _registryOptions);
-        var registry = new Registry(_install.RegistryOptions);
-        _install.SetGrammarFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "simai.tmLanguage.json"));
+        // TextMate (TextMateSharp) tokenization blocked the UI thread on every keystroke,
+        // making typing unusable. Replaced with a fast synchronous regex colorizer.
+        textEditor.TextArea.TextView.LineTransformers.Add(new SimaiColorizer());
         markerService = new TextMarkerService(textEditor.Document, textEditor.TextArea.TextView);
         textEditor.TextArea.TextView.BackgroundRenderers.Add(markerService);
         textEditor.PointerMoved += TextEditor_PointerMoved;

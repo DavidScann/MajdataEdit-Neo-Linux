@@ -1,15 +1,14 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using AvaloniaEdit;
-using AvaloniaEdit.TextMate;
 using MajdataEdit_Neo.Assets.Langs;
+using MajdataEdit_Neo.Controls;
 using MajdataEdit_Neo.Utils;
 using MajdataEdit_Neo.ViewModels;
 using MsBox.Avalonia.Enums;
 using System;
 using System.ComponentModel;
 using System.IO;
-using TextMateSharp.Grammars;
 
 namespace MajdataEdit_Neo.Views;
 
@@ -23,10 +22,7 @@ public partial class RecoverWindow : Window
 
         _editor = this.FindControl<TextEditor>("RecoverEditor")!;
         _editor.Options.HighlightCurrentLine = true;
-        var registryOptions = new RegistryOptions(ThemeName.DarkPlus);
-        var installation = TextMate.InstallTextMate(_editor, registryOptions);
-        installation.SetGrammarFile(
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "simai.tmLanguage.json"));
+        _editor.TextArea.TextView.LineTransformers.Add(new SimaiColorizer());
     }
 
     public RecoverWindow(RecoverViewModel viewModel) : this()
