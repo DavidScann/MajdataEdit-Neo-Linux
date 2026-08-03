@@ -1,8 +1,12 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v6.0.0-linux.3). Empty = v6.0.0-linux.<run_number>'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -50,8 +54,10 @@ jobs:
           GH_TOKEN: ${{ secrets.ASSETS_PAT }}
 
       - name: Bundle release ZIP
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          TAG="v6.0.0-linux.${{ github.run_number }}"
+          TAG="${VERSION:-v6.0.0-linux.${{ github.run_number }}}"
           OUTDIR="/tmp/majdata-release-$TAG/MajdataX-Linux-${TAG}"
           mkdir -p "$OUTDIR"
 
