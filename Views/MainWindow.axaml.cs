@@ -57,8 +57,7 @@ public partial class MainWindow : Window
 
     //behind elements
     readonly DispatcherTimer _debounceTimer;
-    readonly SemaphoreSlim _analysisGate = new(1, 1);
-    CancellationTokenSource? _analysisCts;
+    bool _analysisRunning;
     PlaybackModel? _subscribedPlayback;
     bool _isTextChangedBeforeCaretMoving;
     bool _isHandlingCtrlClick;
@@ -510,10 +509,14 @@ public partial class MainWindow : Window
 
     private void TextEditor_TextChanged(object? sender, EventArgs e)
     {
-        _analysisCts?.Cancel();
         _isTextChangedBeforeCaretMoving = true;
-        _debounceTimer.Stop();
-        _debounceTimer.Start();
+        // Linux: throttle instead of pure debounce. The upstream debounce only fires the
+        // analysis after typing stops, so the visualizer lags behind while typing. Re-arming
+        // only when the timer is idle keeps the analysis running (at most every 114ms) with
+        // the latest text; the in-flight analysis is never cancelled, so it completes and
+        // the visualizer updates live. The analysis work itself runs on background threads.
+        if (!_debounceTimer.IsEnabled)
+            _debounceTimer.Start();
     }
     private void _debounceTimer_Tick(object? sender, EventArgs e)
     {
@@ -522,20 +525,13 @@ public partial class MainWindow : Window
     }
     private async void TextEditor_DebouncedTextChanged()
     {
-        var analysisCts = new CancellationTokenSource();
-        var previousCts = Interlocked.Exchange(ref _analysisCts, analysisCts);
-        previousCts?.Cancel();
-        var cancellationToken = analysisCts.Token;
-        var enteredGate = false;
+        if (_analysisRunning)
+            return;
+        _analysisRunning = true;
 
         try
         {
-            await _analysisGate.WaitAsync(cancellationToken);
-            enteredGate = true;
-            cancellationToken.ThrowIfCancellationRequested();
-
             await viewModel.Session.Doc.SetFumenContent(textEditor.Text);
-            cancellationToken.ThrowIfCancellationRequested();
 
             var seek = textEditor.CaretOffset;
             // Text edits update parsed caret timing, but must not seek playback.
@@ -545,14 +541,7 @@ public partial class MainWindow : Window
             var fumen = viewModel.Session.Doc
                 .CurrentChartMetadata[viewModel.Session.Doc.SelectedDifficulty]
                 .Fumen;
-            var diags = await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var result = SimaiChecker.Check(fumen);
-                cancellationToken.ThrowIfCancellationRequested();
-                return result;
-            }, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
+            var diags = await Task.Run(() => SimaiChecker.Check(fumen));
 
             viewModel.Session.Doc.SimaiDiagnostics = diags;
             markerService.UpdateDiags(diags);
@@ -584,9 +573,6 @@ public partial class MainWindow : Window
 
             viewModel.Session.Doc.Signatures = signatures;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
         catch (Exception ex)
         {
             Debug.WriteLine($"Chart analysis failed: {ex}");
@@ -594,10 +580,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (enteredGate)
-                _analysisGate.Release();
-            Interlocked.CompareExchange(ref _analysisCts, null, analysisCts);
-            analysisCts.Dispose();
+            _analysisRunning = false;
         }
     }
     private void TextEditor_PointerMoved(object? sender, PointerEventArgs e)
@@ -695,7 +678,6 @@ public partial class MainWindow : Window
     private void DetachEventHandlers()
     {
         _debounceTimer.Stop();
-        _analysisCts?.Cancel();
         viewModel.Session.Tools.CancelCurrentOperation();
         viewModel.RequestPluginActionExecution -= ViewModel_RequestPluginActionExecution;
         if (_subscribedPlayback is not null)
