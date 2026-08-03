@@ -644,6 +644,11 @@ public partial class MainWindow : Window
         editor.Select(offset, 0);
         editor.ScrollTo((int)position.Y + 1, (int)position.X);
         editor.Focus();
+        // The caret adorner only shows when the caret's visual line exists. After a
+        // scroll, the lines for the new viewport are rebuilt at Render priority, so
+        // re-show the caret afterwards; otherwise the ticker stays hidden until the
+        // user clicks in the text area (observed on Linux, matches Windows behavior).
+        Dispatcher.UIThread.Post(editor.TextArea.Caret.Show, DispatcherPriority.Render);
     }
 
     private void UpdateCaretPosition(int offset, bool setTrackTime)
