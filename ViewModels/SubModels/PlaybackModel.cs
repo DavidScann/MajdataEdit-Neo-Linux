@@ -291,6 +291,9 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
     public async void Stop(bool toStart = true)
     {
+        if (_isStopping)
+            return;
+
         try
         {
             _isStopping = true;
