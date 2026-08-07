@@ -276,6 +276,15 @@
   <data name="Set_OutputFps" xml:space="preserve">
     <value>导出视频帧率</value>
   </data>
+  <data name="Set_ExportWidth" xml:space="preserve">
+    <value>导出宽度 (0 = 窗口)</value>
+  </data>
+  <data name="Set_ExportHeight" xml:space="preserve">
+    <value>导出高度 (0 = 窗口)</value>
+  </data>
+  <data name="Set_ExportCodec" xml:space="preserve">
+    <value>导出编码器</value>
+  </data>
   <data name="Set_ResizeBg" xml:space="preserve">
     <value>全屏背景</value>
   </data>

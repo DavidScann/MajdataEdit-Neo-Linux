@@ -847,6 +847,33 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Export Width (0 = window) 的本地化字符串。
+        /// </summary>
+        internal static string Set_ExportWidth {
+            get {
+                return ResourceManager.GetString("Set_ExportWidth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Export Height (0 = window) 的本地化字符串。
+        /// </summary>
+        internal static string Set_ExportHeight {
+            get {
+                return ResourceManager.GetString("Set_ExportHeight", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Export Codec 的本地化字符串。
+        /// </summary>
+        internal static string Set_ExportCodec {
+            get {
+                return ResourceManager.GetString("Set_ExportCodec", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 FullScreen BG 的本地化字符串。
         /// </summary>
         internal static string Set_ResizeBg {

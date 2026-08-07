@@ -276,6 +276,15 @@
   <data name="Set_OutputFps" xml:space="preserve">
     <value>Output FPS</value>
   </data>
+  <data name="Set_ExportWidth" xml:space="preserve">
+    <value>Export Width (0 = window)</value>
+  </data>
+  <data name="Set_ExportHeight" xml:space="preserve">
+    <value>Export Height (0 = window)</value>
+  </data>
+  <data name="Set_ExportCodec" xml:space="preserve">
+    <value>Export Codec</value>
+  </data>
   <data name="Set_ResizeBg" xml:space="preserve">
     <value>FullScreen BG</value>
   </data>

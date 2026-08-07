@@ -91,6 +91,24 @@ public class MajViewSetting
     [SettingControl(SettingControlType.Numeric, Max = 1000, Min = 0, Step = 30)]
     public int OutputFps { get; set; } = 60;
 
+    [Display(Name = nameof(Langs.Set_ExportWidth))]
+    [SettingControl(SettingControlType.Numeric, Max = 7680, Min = 0, Step = 2)]
+    public int ExportWidth { get; set; } = 0;
+
+    [Display(Name = nameof(Langs.Set_ExportHeight))]
+    [SettingControl(SettingControlType.Numeric, Max = 4320, Min = 0, Step = 2)]
+    public int ExportHeight { get; set; } = 0;
+
+    [Display(Name = nameof(Langs.Set_ExportCodec))]
+    [SettingControl(SettingControlType.Selection,
+        Values = new object[] { ExportCodec.H264,
+                                ExportCodec.HEVC,
+                                ExportCodec.AV1 },
+        Labels = new[] {        "H264",
+                                "HEVC",
+                                "AV1" })]
+    public ExportCodec ExportCodec { get; set; } = ExportCodec.H264;
+
     [Display(Name = nameof(Langs.Set_ExportQuality))]
     [SettingControl(SettingControlType.Selection,
     Values = new object[] {     ExportQuality.Low,
@@ -147,4 +165,11 @@ public enum UIType
 {
     Legacy,
     TrgUI
+}
+
+public enum ExportCodec
+{
+    H264,
+    HEVC,
+    AV1
 }
