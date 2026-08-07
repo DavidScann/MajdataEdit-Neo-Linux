@@ -59,6 +59,7 @@
 					<MenuItem Header="{local:I18N Win_Recover}" Command="{Binding OpenRecoverWindow}"/>
 					<Separator/>
 					<MenuItem Header="{local:I18N Gui_ExportVideo}" Command="{Binding PlayRecordCommand}"/>
+					<MenuItem Header="{local:I18N Gui_ExportVideoFromStart}" Command="{Binding PlayRecordFromStartCommand}"/>
 				</MenuItem>
 				<MenuItem x:Name="EditMenu" Header="{local:I18N Gui_Edit}">
 					<MenuItem Header="{local:I18N Gui_ChartInfo}" Command="{Binding OpenChartInfoWindow}"/>

@@ -147,6 +147,9 @@
   <data name="Gui_ExportVideo" xml:space="preserve">
     <value>从此处导出视频</value>
   </data>
+  <data name="Gui_ExportVideoFromStart" xml:space="preserve">
+    <value>从头导出视频</value>
+  </data>
   <data name="Gui_Edit" xml:space="preserve">
     <value>编辑</value>
   </data>

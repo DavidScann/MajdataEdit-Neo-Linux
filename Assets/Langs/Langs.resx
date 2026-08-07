@@ -147,6 +147,9 @@
   <data name="Gui_ExportVideo" xml:space="preserve">
     <value>Export Video From Here</value>
   </data>
+  <data name="Gui_ExportVideoFromStart" xml:space="preserve">
+    <value>Export Video From Start</value>
+  </data>
   <data name="Gui_Edit" xml:space="preserve">
     <value>Edit</value>
   </data>

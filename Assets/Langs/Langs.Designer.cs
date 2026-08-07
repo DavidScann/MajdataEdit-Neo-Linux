@@ -232,6 +232,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Export Video From Start 的本地化字符串。
+        /// </summary>
+        internal static string Gui_ExportVideoFromStart {
+            get {
+                return ResourceManager.GetString("Gui_ExportVideoFromStart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 File 的本地化字符串。
         /// </summary>
         internal static string Gui_File {

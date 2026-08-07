@@ -255,7 +255,12 @@ public partial class MainWindowViewModel : ViewModelBase
     public void DecreasePlaybackSpeed() => Session.Playback.DecreasePlaybackSpeed();
 
     [RelayCommand]
-    public void PlayRecord()
+    public void PlayRecord() => PlayRecordCore(false);
+
+    [RelayCommand]
+    public void PlayRecordFromStart() => PlayRecordCore(true);
+
+    private void PlayRecordCore(bool fromStart)
     {
         var simai = Session.Doc.CurrentSimaiFile;
         if (simai == null) return;
@@ -269,7 +274,7 @@ public partial class MainWindowViewModel : ViewModelBase
             simai.Commands,
             Session.Doc.SelectedDifficulty
         );
-        _ = Session.Playback.PlayRecord(ctx, Settings.Settings, Session.MaidataDir);
+        _ = Session.Playback.PlayRecord(ctx, Settings.Settings, Session.MaidataDir, fromStart);
     }
 
     [RelayCommand]

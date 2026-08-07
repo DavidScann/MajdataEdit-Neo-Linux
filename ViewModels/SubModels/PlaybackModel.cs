@@ -354,7 +354,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         _isLastPlayIncludeOp = true;
     }
 
-    public async Task PlayRecord(PlayContext ctx, MajSetting settings, string maidataDir)
+    public async Task PlayRecord(PlayContext ctx, MajSetting settings, string maidataDir, bool fromStart = false)
     {
         // Video export on Linux pipes frames to an external ffmpeg binary.
         if (OperatingSystem.IsLinux() && !await MajdataEdit_Neo.Utils.FFmpegChecker.EnsureFFmpeg())
@@ -367,7 +367,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
             return;
         }
 
-        _playStartTime = TrackTime;
+        _playStartTime = fromStart ? 0d : TrackTime;
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
         await _playerConnection.ParseAndPlayAsync(PlaybackMode.Record, _playStartTime, PlaybackSpeed,
             ctx.Title, ctx.Artist, ctx.Offset,
