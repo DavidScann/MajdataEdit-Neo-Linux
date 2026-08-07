@@ -246,6 +246,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
             if (!System.IO.File.Exists(bgPath)) bgPath = "";
 
             var pvPath = maidataDir + "/pv.mp4";
+            if (!System.IO.File.Exists(pvPath)) pvPath = maidataDir + "/mv.mp4";
             if (!System.IO.File.Exists(pvPath)) pvPath = maidataDir + "/bg.mp4";
             if (!System.IO.File.Exists(pvPath)) pvPath = "";
 
