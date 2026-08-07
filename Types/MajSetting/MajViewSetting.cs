@@ -54,6 +54,19 @@ public class MajViewSetting
     public BgInfoDisplay ComboStatusType { get; set; } = BgInfoDisplay.Combo;
 
 
+    [Display(Name = nameof(Langs.Set_JudgeDisplayMode))]
+    [SettingControl(SettingControlType.Selection,
+        Values = new object[] { JudgeDisplayMode.None,
+                                JudgeDisplayMode.FastLate,
+                                JudgeDisplayMode.Level,
+                                JudgeDisplayMode.Both },
+        Labels = new[] {        "None",
+                                "Fast/Late Only",
+                                "Level Only",
+                                "Both" })]
+    public JudgeDisplayMode JudgeDisplayMode { get; set; } = JudgeDisplayMode.Both;
+
+
     [Display(Name = nameof(Langs.Set_AutoMode))]
     [SettingControl(SettingControlType.Selection,
         Values = new object[] { AutoPlayMode.Enable,
