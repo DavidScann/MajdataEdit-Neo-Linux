@@ -31,27 +31,38 @@ jobs:
 
       - name: Download Unity player
         run: |
-          TAG=$(gh release view --repo DavidScann/MajdataViewX --json tagName --jq .tagName 2>/dev/null || echo "")
-          if [[ -n "$TAG" ]]; then
-            gh release download "$TAG" --repo DavidScann/MajdataViewX \
-              --pattern "*.zip" --dir /tmp/unity-player --clobber
+          TAG="${UNITY_RELEASE:-$(gh release view --repo DavidScann/MajdataViewX --json tagName --jq .tagName)}"
+          for t in "$TAG" $(gh release list --repo DavidScann/MajdataViewX --limit 10 --json tagName --jq '.[].tagName'); do
+            echo "Trying Unity player from release $t..."
+            rm -rf /tmp/unity-player /tmp/unity-extracted publish/MajdataView publish/MajdataView_Data publish/MajdataViewX publish/MajdataViewX_Data publish/GameAssembly.so publish/UnityPlayer.so
+            mkdir -p /tmp/unity-player /tmp/unity-extracted
+            gh release download "$t" --repo DavidScann/MajdataViewX \
+              --pattern "*.zip" --dir /tmp/unity-player --clobber || continue
             ZIP=$(ls /tmp/unity-player/*.zip 2>/dev/null | head -1)
-            if [[ -n "$ZIP" ]]; then
-              unzip -o "$ZIP" -d /tmp/unity-extracted
-              EXTRACTED_DIR=$(ls -d /tmp/unity-extracted/*/ 2>/dev/null | head -1)
-              if [[ -n "$EXTRACTED_DIR" ]]; then
-                for f in MajdataViewX MajdataViewX_Data GameAssembly.so UnityPlayer.so libdecor-0.so.0 libdecor-cairo.so; do
-                  if [[ -e "$EXTRACTED_DIR/$f" ]]; then
-                    cp -r "$EXTRACTED_DIR/$f" publish/
-                  fi
-                done
+            [[ -z "$ZIP" ]] && continue
+            unzip -o -q "$ZIP" -d /tmp/unity-extracted
+            EXTRACTED_DIR=$(ls -d /tmp/unity-extracted/*/ 2>/dev/null | head -1)
+            [[ -z "$EXTRACTED_DIR" ]] && continue
+            PLAYER_FOUND=0
+            for f in MajdataViewX MajdataViewX_Data MajdataView MajdataView_Data GameAssembly.so UnityPlayer.so; do
+              if [[ -e "$EXTRACTED_DIR/$f" ]]; then
+                cp -r "$EXTRACTED_DIR/$f" publish/
+                PLAYER_FOUND=1
               fi
+            done
+            if [[ "$PLAYER_FOUND" -eq 1 ]]; then
+              echo "Unity player found in release $t"
+              break
             fi
-          else
-            echo "No Unity player found. Building editor-only release."
+            echo "No player in $t, trying an older release..."
+          done
+          if [[ ! -d publish/MajdataViewX && ! -d publish/MajdataView ]]; then
+            echo "ERROR: could not find any Unity player in MajdataViewX releases. Refusing to publish an editor-only release." >&2
+            exit 1
           fi
         env:
           GH_TOKEN: ${{ secrets.ASSETS_PAT }}
+        shell: bash
 
       - name: Bundle release ZIP
         env:
@@ -64,10 +75,15 @@ jobs:
           cp -r publish/editor/* "$OUTDIR/"
           if [[ -d publish/MajdataViewX ]]; then
             cp -r publish/MajdataViewX publish/MajdataViewX_Data publish/GameAssembly.so publish/UnityPlayer.so "$OUTDIR/"
-            for f in libdecor-0.so.0 libdecor-cairo.so; do
-              [[ -f "publish/$f" ]] && cp "publish/$f" "$OUTDIR/"
-            done
+          elif [[ -d publish/MajdataView ]]; then
+            cp -r publish/MajdataView publish/MajdataView_Data publish/GameAssembly.so publish/UnityPlayer.so "$OUTDIR/"
+          else
+            echo "ERROR: no Unity player bundled; refusing to publish an editor-only release" >&2
+            exit 1
           fi
+          for f in libdecor-0.so.0 libdecor-cairo.so; do
+            [[ -f "publish/$f" ]] && cp "publish/$f" "$OUTDIR/"
+          done
           cp -r BinaryAssets/Skin BinaryAssets/SFX "$OUTDIR/"
           echo "$TAG" > "$OUTDIR/VERSION"
 

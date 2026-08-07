@@ -3,7 +3,7 @@
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0</TargetFramework>
 		<LangVersion>preview</LangVersion>
-		<Version>6.1.0</Version>
+		<Version>6.1.1</Version>
 		<Nullable>enable</Nullable>
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -45,7 +45,8 @@
 		auto-hooked F12 and threw TypeLoadException on Chrome.TitleBar (removed in 12.0). Dropped.-->
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
-		<PackageReference Include="Lingfeng-bbben.MajSimai" Version="2.1.1" />
+		<!--fork build 2.2.0 (local feed nuget-local/): includes IsTapHeadSlide-->
+		<PackageReference Include="Lingfeng-bbben.MajSimai" Version="2.2.0" />
 		<PackageReference Include="ManagedBass" Version="4.0.2" />
 		<PackageReference Include="MessageBox.Avalonia" Version="12.0.0" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
@@ -73,24 +74,15 @@
 	<ItemGroup>
 		<Content Remove="runtimes" />
 	</ItemGroup>
-	<ItemGroup>
-		<Content Include="runtimes\win-x64\native\bass.dll" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-			<Link>bass.dll</Link>
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</Content>
-		<Content Include="runtimes\osx\native\libbass.dylib" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
-			<Link>libbass.dylib</Link>
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</Content>
-		<Content Include="runtimes\linux-x64\native\libbass.so" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
-			<Link>libbass.so</Link>
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</Content>
-	</ItemGroup>
 
 	<ItemGroup>
 		<None Update="simai.tmLanguage.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+	</ItemGroup>
+	<ItemGroup>
+		<None Update="completions.json">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</None>
 	</ItemGroup>
 
@@ -121,6 +113,8 @@
 
 	<Target Name="DeletePdbs" AfterTargets="Publish">
 		<ItemGroup>
+			<PdbFiles Include="$(PublishDir)MajdataEdit-Neo.pdb" />
+			<PdbFiles Include="$(PublishDir)AutoSaveModule.pdb" />
 			<PdbFiles Include="$(PublishDir)libSkiaSharp.pdb" />
 			<PdbFiles Include="$(PublishDir)libHarfBuzzSharp.pdb" />
 		</ItemGroup>

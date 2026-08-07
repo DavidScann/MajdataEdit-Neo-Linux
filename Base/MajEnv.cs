@@ -86,11 +86,54 @@ public static class MajEnv
     public static string MajdataViewTimeFile =>
         Path.Combine(MajdataViewPersistentDataPath, "majdata_time.dat");
 
+    public static string MajdataViewBassDllFile
+    {
+        get
+        {
+#if DEBUG
+            if (OperatingSystem.IsWindows())
+            {
+                return GetPath("..\\..\\..\\runtimes\\win-x64\\native\\bass.dll");
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                return GetPath("..\\..\\..\\runtimes\\osx\\native\\libbass.dylib");
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                return GetPath("..\\..\\..\\runtimes\\linux-x64\\native\\libbass.so");
+            }
+            else
+            {
+                throw new PlatformNotSupportedException("Unsupported platform for MajdataViewBassDllFile.");
+            }
+#else
+            if (OperatingSystem.IsWindows())
+            {
+                return GetPath("MajdataViewX_Data\\Plugins\\x86_64\\bass.dll");
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                return GetPath("MajdataViewX_Data/Plugins/x86_64/libbass.dylib");
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                return GetPath("MajdataViewX_Data/Plugins/x86_64/libbass.so");
+            }
+            else
+            {
+                throw new PlatformNotSupportedException("Unsupported platform for MajdataViewBassDllFile.");
+            }
+#endif
+        }
+    }
+
     // Writable files must live in the per-user data dir; the install dir is
     // read-only on Linux/macOS (e.g. /usr/lib or an immutable AppImage mount).
     public static string SettingsFile => GetUserDataPath("Settings.json");
     public static string CrashFile => GetUserDataPath("crash.log");
     public static string DatabaseFile => GetUserDataPath("editor.db");
+    public static string CompletionFile => GetPath("completions.json");
 
     public static readonly string MAJDATA_VERSION_STRING = $"v{Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)}";
     public static readonly SemVersion MAJDATA_VERSION = SemVersion.Parse(MAJDATA_VERSION_STRING, SemVersionStyles.Any);

@@ -9,17 +9,22 @@ set -euo pipefail
 # Arguments:
 #   tag        - Git tag for this release (e.g. v6.0.0-linux.2)
 #   unity-dir  - Directory containing the Unity IL2CPP build.
-#                Default: ../MajdataViewX/build/bin/Release
+#                Default: ../MajdataViewX/build/Linux
+#   --editor-only - Build the release without the Unity player (no View).
 #
 # Dependencies: dotnet, zip, gh (for GitHub release upload)
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <tag> [unity-dir]" >&2
+  echo "Usage: $0 <tag> [unity-dir] [--editor-only]" >&2
   exit 1
 fi
 
 TAG="$1"
-UNITY_DIR="${2:-"$(dirname "$0")/../MajdataViewX/build/bin/Release"}"
+EDITOR_ONLY=0
+UNITY_DIR="${2:-"$(dirname "$0")/../MajdataViewX/build/Linux"}"
+if [[ "$3" == "--editor-only" ]]; then
+  EDITOR_ONLY=1
+fi
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
 ASSETS_DIR="$REPO_ROOT/BinaryAssets"
 
@@ -32,23 +37,28 @@ echo "==> Building .NET editor..."
 dotnet publish "$REPO_ROOT" -c Release -r linux-x64 --self-contained false -o "$OUTDIR_ZIP"
 
 # 2. Copy Unity player + data
-echo "==> Copying Unity player from $UNITY_DIR..."
-for f in MajdataView MajdataView_Data GameAssembly.so UnityPlayer.so; do
-  if [[ -e "$UNITY_DIR/$f" ]]; then
-    cp -r "$UNITY_DIR/$f" "$OUTDIR_ZIP/"
-  else
-    echo "WARNING: $UNITY_DIR/$f not found" >&2
-  fi
-done
+if [[ "$EDITOR_ONLY" -eq 0 ]]; then
+  echo "==> Copying Unity player from $UNITY_DIR..."
+  for f in MajdataViewX MajdataViewX_Data GameAssembly.so UnityPlayer.so; do
+    if [[ -e "$UNITY_DIR/$f" ]]; then
+      cp -r "$UNITY_DIR/$f" "$OUTDIR_ZIP/"
+    else
+      echo "ERROR: $UNITY_DIR/$f not found" >&2
+      exit 1
+    fi
+  done
 
-# 3. Copy native dependencies that Unity needs but dotnet publish doesn't provide
-for f in libdecor-0.so.0 libdecor-cairo.so libbassopus.so; do
-  if [[ -e "$UNITY_DIR/../$f" ]]; then
-    cp "$UNITY_DIR/../$f" "$OUTDIR_ZIP/"
-  else
-    echo "WARNING: $f not found in Unity build directory" >&2
-  fi
-done
+  # 3. Copy native dependencies that Unity needs (live next to the player build)
+  for f in libdecor-0.so.0 libdecor-cairo.so; do
+    if [[ -e "$UNITY_DIR/$f" ]]; then
+      cp "$UNITY_DIR/$f" "$OUTDIR_ZIP/"
+    else
+      echo "WARNING: $f not found in Unity build directory" >&2
+    fi
+  done
+else
+  echo "==> Editor-only release (--editor-only), skipping Unity player..."
+fi
 
 # 4. Copy binary assets (Skin/, SFX/) from submodule
 if [[ -d "$ASSETS_DIR/Skin" ]]; then
