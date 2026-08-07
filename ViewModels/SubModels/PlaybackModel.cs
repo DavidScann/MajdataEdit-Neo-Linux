@@ -356,6 +356,12 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
     public async Task PlayRecord(PlayContext ctx, MajSetting settings, string maidataDir)
     {
+        // Video export on Linux pipes frames to an external ffmpeg binary.
+        if (OperatingSystem.IsLinux() && !await MajdataEdit_Neo.Utils.FFmpegChecker.EnsureFFmpeg())
+        {
+            return;
+        }
+
         if (!await CheckPlayerConnectionAndReconnect(true))
         {
             return;
