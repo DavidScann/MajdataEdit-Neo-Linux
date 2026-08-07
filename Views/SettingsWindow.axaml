@@ -63,32 +63,43 @@
         </local:SettingTemplateSelector>
     </Window.Resources>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" >
-        <ItemsControl ItemsSource="{Binding Categories}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="30" Margin="20"/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
+    <Panel>
+        <ExperimentalAcrylicBorder IsHitTestVisible="False">
+            <ExperimentalAcrylicBorder.Material>
+                <ExperimentalAcrylicMaterial
+                    BackgroundSource="Digger"
+                    TintColor="Black"
+                    TintOpacity="1"
+                    MaterialOpacity="0.75" />
+            </ExperimentalAcrylicBorder.Material>
+        </ExperimentalAcrylicBorder>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" >
+            <ItemsControl ItemsSource="{Binding Categories}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="30" Margin="20"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
 
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel Width="250">
-                        <TextBlock Text="{m:I18N {Binding Title}}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Width="250">
+                            <TextBlock Text="{m:I18N {Binding Title}}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
 
-                        <ItemsControl ItemsSource="{Binding Items}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,8">
-                                        <TextBlock Text="{m:I18N {Binding DisplayName}}" Margin="0,0,0,4" FontSize="15" Foreground="AntiqueWhite"/>
-                                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MySelector}"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,8">
+                                            <TextBlock Text="{m:I18N {Binding DisplayName}}" Margin="0,0,0,4" FontSize="15" Foreground="AntiqueWhite"/>
+                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MySelector}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Panel>
 </Window>
