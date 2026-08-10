@@ -276,18 +276,17 @@ public partial class MainWindow : Window
         var shouldClose = !await viewModel.Session.AskSave();
         if (shouldClose)
         {
-            var viewx = Process.GetProcessesByName("MajdataViewX");
-            if (viewx.Length > 0)
+            // The View is launched by this editor (see the constructor's
+            // auto-launch), so take it down with it instead of leaving an
+            // orphaned viewer behind.
+            try
             {
-                var result = await MessageBox.ShowWindowDialogAsync(
-                    Langs.Msg_AskCloseView,
-                    Langs.Gui_Info,
-                    ButtonEnum.YesNo,
-                    MsBox.Avalonia.Enums.Icon.Info);
-                if (result == ButtonResult.Yes)
-                {
-                    viewx.FirstOrDefault()?.Kill();
-                }
+                foreach (var viewx in Process.GetProcessesByName("MajdataViewX"))
+                    viewx.Kill();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to close the View: {ex}");
             }
 
             DetachEventHandlers();
