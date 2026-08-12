@@ -2,6 +2,18 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "simai",
   "patterns": [
+    {
+      "name": "keyword.control.reservation.simai",
+      "match": "(<\\d+>|<>)"
+    },
+    {
+      "name": "entity.name.tag.reservation-hole.simai",
+      "match": "\\{(\\d+(?:\\.\\d+)?);+\\}"
+    },
+    {
+      "name": "punctuation.terminator.simai",
+      "match": "^\\s*\\.\\s*$"
+    },
     { "include": "#comment" },
     { "include": "#end-mark" },
     { "include": "#hs-modifier" },
