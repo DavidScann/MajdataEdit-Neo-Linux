@@ -87,6 +87,11 @@ public class MajViewSetting
     public bool ShowHand { get; set; } = false;
 
 
+    [Display(Name = nameof(Langs.Set_WideHands))]
+    [SettingControl(SettingControlType.Toggle)]
+    public bool WideHands { get; set; } = false;
+
+
     [Display(Name = nameof(Langs.Set_OutputFps))]
     [SettingControl(SettingControlType.Numeric, Max = 1000, Min = 0, Step = 30)]
     public int OutputFps { get; set; } = 60;

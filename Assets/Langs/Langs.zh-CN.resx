@@ -444,6 +444,9 @@
   <data name="Set_ShowHand" xml:space="preserve">
     <value>展示Autoplay的手</value>
   </data>
+  <data name="Set_WideHands" xml:space="preserve">
+    <value>宽手（拟真 DJAuto）</value>
+  </data>
   <data name="Set_WordWrap" xml:space="preserve">
     <value>自动换行</value>
   </data>
