@@ -901,6 +901,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Wide Hands (Realistic DJAuto) 的本地化字符串。
+        /// </summary>
+        internal static string Set_WideHands {
+            get {
+                return ResourceManager.GetString("Set_WideHands", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Slide 的本地化字符串。
         /// </summary>
         internal static string Set_Slide {
