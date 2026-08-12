@@ -22,6 +22,8 @@ public sealed partial class SimaiColorizer : DocumentColorizingTransformer
     static readonly IBrush VariableBrush = Brush("#9CDCFE");
     static readonly IBrush NumericBrush = Brush("#B5CEA8");
     static readonly IBrush PunctuationBrush = Brush("#D4D4D4");
+    static readonly IBrush ReservationGapBrush = Brush("#E5C07B");
+    static readonly IBrush ReservationRegionBrush = Brush("#2AA198");
 
     static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 
@@ -30,6 +32,9 @@ public sealed partial class SimaiColorizer : DocumentColorizingTransformer
     static readonly (Regex Regex, Action<SimaiColorizer, Match> Color)[] Rules =
     {
         (CommentRegex(), (c, m) => c.Paint(m.Index, m.Length, CommentBrush)),
+        (ReservationRegionRegex(), (c, m) => c.Paint(m.Index, m.Length, ReservationRegionBrush)),
+        (ReservationHoleRegex(), (c, m) => c.Paint(m.Index, m.Length, ReservationGapBrush)),
+        (ReservationTerminatorRegex(), (c, m) => c.Paint(m.Index, m.Length, ReservationGapBrush)),
         (EndMarkRegex(), (c, m) => c.Paint(m.Index, m.Length, KeywordBrush)),
         (HsModifierRegex(), (c, m) => c.Paint(m.Index, m.Length, ModifierBrush)),
         (BpmRegex(), (c, m) =>
@@ -123,6 +128,15 @@ public sealed partial class SimaiColorizer : DocumentColorizingTransformer
 
     [GeneratedRegex(@"\|\|.*$", RegexOptions.Compiled)]
     private static partial Regex CommentRegex();
+
+    [GeneratedRegex(@"(<\d+>|<>)", RegexOptions.Compiled)]
+    private static partial Regex ReservationRegionRegex();
+
+    [GeneratedRegex(@"\{(\d+(?:\.\d+)?);+\}", RegexOptions.Compiled)]
+    private static partial Regex ReservationHoleRegex();
+
+    [GeneratedRegex(@"^\s*\.\s*$", RegexOptions.Compiled)]
+    private static partial Regex ReservationTerminatorRegex();
 
     [GeneratedRegex(@"^E$", RegexOptions.Compiled)]
     private static partial Regex EndMarkRegex();
