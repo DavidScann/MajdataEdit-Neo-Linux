@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MajdataEdit-Neo", "MajdataE
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoSaveModule", "Modules\AutoSave\AutoSaveModule.csproj", "{4DDFE305-46D3-44D6-B9FD-B3D0547DABBD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MajdataEdit-Neo.Tests", "MajdataEdit-Neo.Tests\MajdataEdit-Neo.Tests.csproj", "{DAAFF381-909C-4C8B-AA69-34FFB6D42743}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{4DDFE305-46D3-44D6-B9FD-B3D0547DABBD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4DDFE305-46D3-44D6-B9FD-B3D0547DABBD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4DDFE305-46D3-44D6-B9FD-B3D0547DABBD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DAAFF381-909C-4C8B-AA69-34FFB6D42743}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DAAFF381-909C-4C8B-AA69-34FFB6D42743}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DAAFF381-909C-4C8B-AA69-34FFB6D42743}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DAAFF381-909C-4C8B-AA69-34FFB6D42743}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
