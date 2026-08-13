@@ -11,6 +11,10 @@ public interface IReadOnlyDocument
     SimaiFile? CurrentSimaiFile { get; }
     int SelectedDifficulty { get; }
     string CurrentFumen { get; }
+    string FlatFumen { get; }
+    int MapMarkedOffsetToFlat(int markedOffset);
+    int MapFlatOffsetToMarked(int flatOffset);
+    (int Line, int Column) GetMarkedLineColumn(int markedOffset);
     IReadOnlyList<SimaiDiagnostic> SimaiDiagnostics { get; }
     List<(double, int, int)> Signatures { get; }
     bool IsLoaded { get; }

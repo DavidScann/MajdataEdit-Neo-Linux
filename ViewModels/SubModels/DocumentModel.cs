@@ -1,5 +1,6 @@
 using AvaloniaEdit.Document;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MajdataEdit_Neo.Models.SimaiAnalyzer;
 using MajdataEdit_Neo.Types;
 using MajdataEdit_Neo.Types.SimaiAnalyzer;
 using MajSimai;
@@ -56,6 +57,18 @@ public partial class DocumentModel : ViewModelBase, IMutableDocument
     [NotifyPropertyChangedFor(nameof(SimaiDiagnosticsCount))]
     public partial IReadOnlyList<SimaiDiagnostic> SimaiDiagnostics { get; set; }
 
+    /// <summary>
+    /// 当前谱面的 flatten 结果：标记语法编译为纯 simai。播放与保存使用此文本。
+    /// </summary>
+    public string FlatFumen => _flatFumen;
+
+    /// <summary>
+    /// Marked→flattened caret-position mapping for the current chart, so the ghost
+    /// cursor and caret/timing mapping stay correct when reservation markers are
+    /// stripped or hole fills are reordered during flattening.
+    /// </summary>
+    internal IReadOnlyList<ReservationMapPoint> FlatPositionMap { get; private set; } = Array.Empty<ReservationMapPoint>();
+
     [ObservableProperty]
     public partial List<(double, int, int)> Signatures { get; set; } = [(0, 4, 4)];
 
@@ -63,6 +76,7 @@ public partial class DocumentModel : ViewModelBase, IMutableDocument
 
     internal readonly TextDocument _fumenDocument = new();
     internal readonly Lock _fumenContentChangedSyncLock = new();
+    string _flatFumen = string.Empty;
     readonly string[] _level = new string[7];
     float _offset = 0;
 
@@ -190,6 +204,7 @@ public partial class DocumentModel : ViewModelBase, IMutableDocument
         var metadata = CurrentChartMetadata[difficulty];
         var fumenContent = metadata.Fumen ?? string.Empty;
         OriginFumen = fumenContent;
+        RecomputeFlatFumen(fumenContent);
         CurrentChartData = string.IsNullOrEmpty(fumenContent)
             ? SimaiChart.Empty
             : CurrentSimaiFile.Charts[difficulty];
@@ -199,6 +214,90 @@ public partial class DocumentModel : ViewModelBase, IMutableDocument
             _fumenDocument.Text = fumenContent;
             _fumenDocument.UndoStack.ClearAll();
         }
+    }
+
+    private void RecomputeFlatFumen(string fumenContent)
+    {
+        var result = SimaiFlattener.Flatten(fumenContent ?? string.Empty);
+        _flatFumen = result.Flattened;
+        FlatPositionMap = result.PositionMap;
+    }
+
+    /// <summary>
+    /// Translates an editor caret offset in the marked source to the equivalent
+    /// offset in the flattened (plain simai) text used for playback/parsing.
+    /// </summary>
+    public int MapMarkedOffsetToFlat(int markedOffset)
+    {
+        if (FlatPositionMap.Count == 0)
+            return markedOffset;
+
+        var best = -1;
+        foreach (var point in FlatPositionMap)
+        {
+            if (point.MarkedStart <= markedOffset && point.MarkedStart > best)
+                best = point.MarkedStart;
+        }
+        if (best < 0)
+            return markedOffset;
+
+        var map = FlatPositionMap.First(p => p.MarkedStart == best);
+        var within = markedOffset - map.MarkedStart;
+        if (within >= map.MarkedLength)
+        {
+            // Past the segment (after its comma): continue into the flattened
+            // text at the same distance so the caret can land after the comma
+            // and point at where the next note will be.
+            return map.FlatStart + map.FlatLength + (within - map.MarkedLength);
+        }
+        return map.FlatStart + within;
+    }
+
+    /// <summary>
+    /// Translates a flattened-text offset (from parsed timings) back to the
+    /// equivalent offset in the marked source, for timeline→editor seeking.
+    /// </summary>
+    public int MapFlatOffsetToMarked(int flatOffset)
+    {
+        if (FlatPositionMap.Count == 0)
+            return flatOffset;
+
+        var best = -1;
+        foreach (var point in FlatPositionMap)
+        {
+            if (point.FlatStart <= flatOffset && point.FlatStart > best)
+                best = point.FlatStart;
+        }
+        if (best < 0)
+            return flatOffset;
+
+        var map = FlatPositionMap.First(p => p.FlatStart == best);
+        var within = Math.Clamp(flatOffset - map.FlatStart, 0, Math.Max(map.FlatLength - 1, 0));
+        return map.MarkedStart + within;
+    }
+
+    /// <summary>
+    /// Converts an absolute offset in the marked source to 1-based line/column
+    /// for the AvaloniaEdit document.
+    /// </summary>
+    public (int Line, int Column) GetMarkedLineColumn(int markedOffset)
+    {
+        var fumen = CurrentFumen;
+        if (string.IsNullOrEmpty(fumen))
+            return (1, 1);
+
+        var limit = Math.Clamp(markedOffset, 0, fumen.Length);
+        var line = 1;
+        var lineStart = 0;
+        for (var i = 0; i < limit; i++)
+        {
+            if (fumen[i] == '\n')
+            {
+                line++;
+                lineStart = i + 1;
+            }
+        }
+        return (line, limit - lineStart + 1);
     }
 
     public async Task SetFumenContent(string content)
@@ -229,7 +328,11 @@ public partial class DocumentModel : ViewModelBase, IMutableDocument
 
         try
         {
-            var data = await SimaiParser.ParseChartAsync(string.Empty, string.Empty, content);
+            var flatResult = SimaiFlattener.Flatten(content);
+            var flat = flatResult.Flattened;
+            _flatFumen = flat;
+            FlatPositionMap = flatResult.PositionMap;
+            var data = await SimaiParser.ParseChartAsync(string.Empty, string.Empty, flat);
 
             if (!ReferenceEquals(CurrentSimaiFile, simaiFile) ||
                 CurrentChartMetadata[difficulty].Fumen != content)
