@@ -637,6 +637,56 @@ public partial class MainWindow : Window
             textEditor.SearchPanel.Open();
         }
     }
+
+    private void FreezeSelection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var selection = textEditor.SelectedText;
+        if (string.IsNullOrEmpty(selection))
+            return;
+        var replacement = "<1>\n" + selection + "\n<>\n";
+        textEditor.SelectedText = replacement;
+        textEditor.CaretOffset = textEditor.SelectionStart;
+    }
+
+    private void JumpToNextGap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var result = SimaiFlattener.Flatten(fumen);
+        var target = result.Spans
+            .Where(s => s.FillBeats < s.ReservedBeats - 1e-9 && s.Offset > textEditor.CaretOffset)
+            .OrderBy(s => s.Offset)
+            .FirstOrDefault();
+        if (target == default)
+        {
+            var first = result.Spans.FirstOrDefault(s => s.FillBeats < s.ReservedBeats - 1e-9);
+            if (first == default) return;
+            textEditor.CaretOffset = first.Offset;
+        }
+        else
+        {
+            textEditor.CaretOffset = target.Offset;
+        }
+        textEditor.Focus();
+    }
+
+    private void FillGap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var result = SimaiFlattener.Flatten(fumen);
+        var hole = result.Spans
+            .Where(s => s.FillBeats < s.ReservedBeats - 1e-9 && s.Offset <= textEditor.CaretOffset)
+            .OrderByDescending(s => s.Offset)
+            .FirstOrDefault();
+        if (hole == default) return;
+        var remaining = hole.ReservedBeats - hole.FillBeats;
+        var segLen = 4.0 / hole.Divisor;
+        var count = (int)Math.Round(remaining / segLen);
+        if (count <= 0) return;
+        var placeholders = "{" + hole.Divisor.ToString("0.############") + "} " + new string(',', count);
+        textEditor.SelectedText = string.Empty;
+        textEditor.Document.Insert(textEditor.CaretOffset, placeholders);
+    }
+
     private void SeekToDocPos(Point position, TextEditor editor)
     {
         if (position.Y + 1 > editor.Document.LineCount) return;

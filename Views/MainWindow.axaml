@@ -65,6 +65,9 @@
 					<MenuItem Header="{local:I18N Gui_ChartInfo}" Command="{Binding OpenChartInfoWindow}"/>
 					<Separator/>
 					<MenuItem Header="{local:I18N Gui_FindAndReplace}" PointerPressed="FindReplace_PointerPressed"/>
+					<MenuItem Header="{local:I18N Gui_FreezeSelection}" Click="FreezeSelection_Click"/>
+					<MenuItem Header="{local:I18N Gui_JumpToNextGap}" Click="JumpToNextGap_Click"/>
+					<MenuItem Header="{local:I18N Gui_FillGap}" Click="FillGap_Click"/>
 					<Separator/>
 				</MenuItem>
 				<MenuItem Header="{local:I18N Gui_Setting}">
