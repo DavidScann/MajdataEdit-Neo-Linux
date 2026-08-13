@@ -17,10 +17,17 @@ public static class SimaiChecker
 {
     public static IReadOnlyList<SimaiDiagnostic> Check(string fumen)
     {
-        var context = new CheckerContext(fumen);
+        // Reservation syntax is checked first, on the marked source (where markers
+        // are standalone segments and may be separated by newlines). Then the rest
+        // of the checker runs on the flattened (plain simai) text, so the note
+        // analyzer never sees the markers.
+        var reservation = SimaiReservationParser.Parse(fumen);
 
-        var (cleanedFumen, positionMap, newlines) = SimaiTokenizer.PreprocessNewlines(fumen, context);
-        SimaiTokenizer.CheckNewlinePositions(fumen, newlines, context);
+        var context = new CheckerContext(fumen);
+        var plainFumen = reservation.Flattened;
+
+        var (cleanedFumen, positionMap, newlines) = SimaiTokenizer.PreprocessNewlines(plainFumen, context);
+        SimaiTokenizer.CheckNewlinePositions(plainFumen, newlines, context);
 
         var segments = SimaiTokenizer.SplitIntoSegments(cleanedFumen, positionMap, context);
 
@@ -28,7 +35,72 @@ public static class SimaiChecker
         {
             SimaiDefinitionChecker.CheckSegment(context, segments[i]);
         }
+
+        foreach (var issue in reservation.Issues)
+        {
+            var pos = PositionAt(fumen, issue.Offset);
+            switch (issue.Kind)
+            {
+                case ReservationIssueKind.UnclosedHole:
+                    context.AddError("Hole not closed",
+                        "A reserved hole is still open at the end of the chart. Close it with a period (.).",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.UnclosedRegion:
+                    context.AddError("Region not closed",
+                        "A <N> region is still open at the end of the chart. Close it with <>.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.StrayPeriod:
+                    context.AddError("Period without an open hole",
+                        "'.' closes a reserved hole, but no hole is open here.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.StrayRegionClose:
+                    context.AddError("'<>' without an open region",
+                        "'<>' closes a region, but no region is open here.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.OverfillHole:
+                    context.AddError("Hole overfilled",
+                        $"The fill is {issue.FillBeats:0.###} beats but the hole only reserved {issue.ReservedBeats:0.###} beats.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.RegionInRegion:
+                    context.AddError("Region inside region",
+                        "Regions cannot nest. Close the current region with <> first.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.RegionInHole:
+                    context.AddError("Region inside hole",
+                        "A <N> region cannot start inside a reserved hole.",
+                        pos, issue.Length);
+                    break;
+                case ReservationIssueKind.BadRegionMarker:
+                    context.AddError("Invalid region marker",
+                        "Region markers look like <N> with a positive whole number, e.g. <2>.",
+                        pos, issue.Length);
+                    break;
+            }
+        }
+
         return context.Diagnostics;
+    }
+
+    private static TextPosition PositionAt(string source, int offset)
+    {
+        var line = 1;
+        var lineStart = 0;
+        var limit = Math.Min(offset, source.Length);
+        for (var i = 0; i < limit; i++)
+        {
+            if (source[i] == '\n')
+            {
+                line++;
+                lineStart = i + 1;
+            }
+        }
+        return new TextPosition(offset, line, offset - lineStart + 1);
     }
 }
 

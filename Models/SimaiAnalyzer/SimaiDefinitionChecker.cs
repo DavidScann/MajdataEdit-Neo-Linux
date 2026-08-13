@@ -14,6 +14,7 @@ internal static class SimaiDefinitionChecker
         var contentSpan = segment.Content.Span;
         if (contentSpan.IsEmpty || contentSpan.IsWhiteSpace()) return;
         if (contentSpan.Length == 1 && contentSpan[0] == ',') return;
+        if (IsReservationMarker(contentSpan)) return;
 
         var startPos = segment.StartPosition;
         var contentOffset = 0;
@@ -87,6 +88,32 @@ internal static class SimaiDefinitionChecker
         if (remaining.IsEmpty) return;
         var noteStartPos = startPos.Advance(segment.Content.Span[..contentOffset]);
         SimaiNoteAnalyzer.CheckNoteGroup(context, remaining, noteStartPos);
+    }
+
+    private static bool IsReservationMarker(ReadOnlySpan<char> content)
+    {
+        if (content.Length == 1 && (content[0] == '.' || content[0] == ';'))
+            return true;
+        if (content.Length == 2 && content[0] == '<' && content[1] == '>')
+            return true;
+        if (content.Length > 2 && content[0] == '<' && content[^1] == '>')
+            return true;
+        if (content.Length > 1 && content[0] == '{')
+        {
+            var close = content.IndexOf('}');
+            if (close == -1) return false;
+            if (close == content.Length - 1)
+            {
+                // {N} or {#t} — handled by the normal beat-definition path
+                return false;
+            }
+            var semis = content[(close + 1)..];
+            foreach (var c in semis)
+                if (c != ';')
+                    return false;
+            return semis.Length > 0;
+        }
+        return false;
     }
 
     private static int FindNextDefinitionIndex(ReadOnlySpan<char> content)
