@@ -24,10 +24,19 @@ public readonly record struct ReservationIssue(
 public readonly record struct ReservationSpan(
     int Offset, int Length, double ReservedBeats, double FillBeats, double Divisor);
 
+/// <summary>
+/// One emitted segment's source span (in the marked text) mapped to its emitted
+/// span (in the flattened text). Used to translate editor caret positions between
+/// the two coordinate spaces.
+/// </summary>
+public readonly record struct ReservationMapPoint(
+    int MarkedStart, int MarkedLength, int FlatStart, int FlatLength);
+
 public readonly record struct ReservationResult(
     string Flattened,
     IReadOnlyList<ReservationIssue> Issues,
-    IReadOnlyList<ReservationSpan> Spans);
+    IReadOnlyList<ReservationSpan> Spans,
+    IReadOnlyList<ReservationMapPoint> PositionMap);
 
 /// <summary>
 /// Marker-aware parse of marked simai. Maintains region/hole state, computes beat
@@ -59,14 +68,20 @@ public static class SimaiReservationParser
     public static ReservationResult Parse(string source)
     {
         if (string.IsNullOrEmpty(source))
-            return new ReservationResult(string.Empty, Array.Empty<ReservationIssue>(), Array.Empty<ReservationSpan>());
+            return new ReservationResult(string.Empty, Array.Empty<ReservationIssue>(), Array.Empty<ReservationSpan>(), Array.Empty<ReservationMapPoint>());
 
         if (source[0] == '\uFEFF')
             source = source[1..];
 
+        // Plain simai (no reservation markers) is identity: return it verbatim so
+        // loading/playing an unmarked chart never re-emits or drops definitions.
+        if (!ContainsReservationMarkers(source))
+            return new ReservationResult(source, Array.Empty<ReservationIssue>(), Array.Empty<ReservationSpan>(), Array.Empty<ReservationMapPoint>());
+
         var output = new StringBuilder();
         var issues = new List<ReservationIssue>();
         var spans = new List<ReservationSpan>();
+        var positionMap = new List<ReservationMapPoint>();
         var curLine = new StringBuilder();
         var div = 4.0;
         var outDiv = 4.0;
@@ -81,18 +96,27 @@ public static class SimaiReservationParser
             curLine.Clear();
         }
 
-        void Emit(double d, string text, bool explicitDiv)
+        // Emits a segment. markedOffset/markedLength describe the segment's span in
+        // the marked source; when emitted (not a hole fill being deferred), a map
+        // point is recorded so caret positions can be translated marked -> flat.
+        void Emit(double d, string text, bool explicitDiv, int markedOffset = -1, int markedLength = -1)
         {
             if (regions.Count > 0)
                 regions[^1].Beats += 4.0 / d;
             if (hole is not null)
                 return; // fills are collected, not emitted; emitted at close
+
+            var flatStart = output.Length + curLine.Length;
             if (explicitDiv || Math.Abs(d - outDiv) > 1e-9)
             {
                 curLine.Append('{').Append(d.ToString("0.############")).Append('}').Append(' ');
                 outDiv = d;
             }
             curLine.Append(text).Append(',');
+            var flatLength = output.Length + curLine.Length - flatStart;
+
+            if (markedOffset >= 0)
+                positionMap.Add(new ReservationMapPoint(markedOffset, Math.Max(markedLength, 1), flatStart, flatLength));
         }
 
         int i = 0;
@@ -151,6 +175,12 @@ public static class SimaiReservationParser
                 i = lineEnd;
                 continue;
             }
+            if (IsStandaloneBpmDefinition(trimmed))
+            {
+                output.Append(line).Append('\n');
+                i = lineEnd;
+                continue;
+            }
 
             var baseOffset = i;
             var fields = SplitFields(content);
@@ -169,7 +199,14 @@ public static class SimaiReservationParser
                     if (hole is not null)
                         hole.Fill.Add(new Slot(div, string.Empty, baseOffset + off, spanLen, false));
                     else
-                        Emit(div, string.Empty, false);
+                        Emit(div, string.Empty, false, baseOffset + off, spanLen);
+                    continue;
+                }
+
+                if (t == "E" && isDanglingField)
+                {
+                    FlushLine();
+                    output.Append('E').Append('\n');
                     continue;
                 }
 
@@ -191,31 +228,46 @@ public static class SimaiReservationParser
                         issues.Add(new ReservationIssue(ReservationIssueKind.StrayRegionClose, baseOffset + off, 2, 0, 0));
                         continue;
                     }
-                    var reg = regions[^1];
-                    regions.RemoveAt(regions.Count - 1);
-                    if (reg.Beats < 4.0 - 1e-9)
-                    {
-                        foreach (var chunk in Greedy(4.0 - reg.Beats))
-                            Emit(chunk, string.Empty, false);
-                    }
+                    CloseRegion();
                     continue;
                 }
 
-                if (t.Length > 2 && t[0] == '<' && t[^1] == '>'
-                    && int.TryParse(t.AsSpan(1, t.Length - 2), out var regionBar) && regionBar > 0)
+                if (t.Length >= 2 && t[0] == '<' && t[^1] == '>')
                 {
-                    if (hole is not null)
-                        issues.Add(new ReservationIssue(ReservationIssueKind.RegionInHole, baseOffset + off, len, 0, 0));
-                    else if (regions.Count > 0)
-                        issues.Add(new ReservationIssue(ReservationIssueKind.RegionInRegion, baseOffset + off, len, 0, 0));
-                    else
-                        regions.Add(new Region { Beats = 0, OpenOffset = baseOffset + off });
+                    var inner = t.AsSpan(1, t.Length - 2).Trim();
+                    if (inner.Length == 0)
+                    {
+                        // "< >" with whitespace: treat like "<>" (close)
+                        if (regions.Count == 0)
+                        {
+                            issues.Add(new ReservationIssue(ReservationIssueKind.StrayRegionClose, baseOffset + off, len, 0, 0));
+                            continue;
+                        }
+                        CloseRegion();
+                        continue;
+                    }
+                    if (int.TryParse(inner, out var regionBar) && regionBar > 0)
+                    {
+                        if (hole is not null)
+                            issues.Add(new ReservationIssue(ReservationIssueKind.RegionInHole, baseOffset + off, len, 0, 0));
+                        else if (regions.Count > 0)
+                            issues.Add(new ReservationIssue(ReservationIssueKind.RegionInRegion, baseOffset + off, len, 0, 0));
+                        else
+                            regions.Add(new Region { Beats = 0, OpenOffset = baseOffset + off });
+                        continue;
+                    }
+                    // Not a region marker: HS/SV speed definitions are valid simai.
+                    if (!t.StartsWith("<HS", StringComparison.Ordinal) &&
+                        !t.StartsWith("<SV", StringComparison.Ordinal))
+                        issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
                     continue;
                 }
 
                 if (t.Length > 2 && t[0] == '<')
                 {
-                    issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
+                    if (!t.StartsWith("<HS", StringComparison.Ordinal) &&
+                        !t.StartsWith("<SV", StringComparison.Ordinal))
+                        issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
                     continue;
                 }
 
@@ -224,7 +276,7 @@ public static class SimaiReservationParser
                 {
                     var n = double.Parse(defMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
                     var rest = t[(defMatch.Groups[1].Length + 2)..];
-                    var semis = rest.TrimEnd();
+                    var semis = rest.Trim();
                     if (rest.Length > 0 && semis.Length > 0 && AllSemicolons(semis))
                     {
                         var prev = div;
@@ -241,14 +293,14 @@ public static class SimaiReservationParser
                         if (hole is not null)
                             hole.Fill.Add(new Slot(n, string.Empty, baseOffset + off, spanLen, true));
                         else
-                            Emit(n, string.Empty, true);
+                            Emit(n, string.Empty, true, baseOffset + off, spanLen);
                     }
                     else
                     {
                         if (hole is not null)
                             hole.Fill.Add(new Slot(n, rest.Trim(), baseOffset + off, spanLen, true));
                         else
-                            Emit(n, rest.Trim(), true);
+                            Emit(n, rest.Trim(), true, baseOffset + off, spanLen);
                     }
                     continue;
                 }
@@ -278,7 +330,7 @@ public static class SimaiReservationParser
                 if (hole is not null)
                     hole.Fill.Add(new Slot(div, t, baseOffset + off, spanLen, false));
                 else
-                    Emit(div, t, false);
+                    Emit(div, t, false, baseOffset + off, spanLen);
             }
 
             if (trailingComment.Length > 0)
@@ -297,7 +349,24 @@ public static class SimaiReservationParser
         foreach (var reg in regions)
             issues.Add(new ReservationIssue(ReservationIssueKind.UnclosedRegion, reg.OpenOffset, 1, 0, 0));
 
-        return new ReservationResult(output.ToString(), issues, spans);
+        return new ReservationResult(output.ToString(), issues, spans, positionMap);
+
+        void CloseRegion()
+        {
+            var reg = regions[^1];
+            regions.RemoveAt(regions.Count - 1);
+            // A region always occupies whole bars: content that spills into the
+            // next bar reserves that entire bar too. Pad silence from the actual
+            // content length up to the next bar boundary (4 beats). An empty or
+            // sub-bar region still reserves at least one bar.
+            var bars = Math.Max(Math.Ceiling(reg.Beats / 4.0), 1.0);
+            var remainder = bars * 4.0 - reg.Beats;
+            if (remainder > 1e-9)
+            {
+                foreach (var chunk in Greedy(remainder))
+                    Emit(chunk, string.Empty, false);
+            }
+        }
 
         void CloseHole()
         {
@@ -324,13 +393,13 @@ public static class SimaiReservationParser
                 var excessLen = last.Offset + last.Length - excessStart;
                 issues.Add(new ReservationIssue(ReservationIssueKind.OverfillHole, excessStart, Math.Max(excessLen, 1), fillBeats, h.ReservedBeats));
                 foreach (var s in h.Fill)
-                    Emit(s.Div, s.Text, s.Explicit);
+                    Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
                 div = h.DivBefore;
             }
             else
             {
                 foreach (var s in h.Fill)
-                    Emit(s.Div, s.Text, s.Explicit);
+                    Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
                 outDiv = -1.0; // force the first remainder chunk to re-declare its divisor
                 foreach (var chunk in Greedy(h.ReservedBeats - fillBeats))
                     Emit(chunk, string.Empty, false);
@@ -356,6 +425,64 @@ public static class SimaiReservationParser
                 hole.Divisor = n;
             }
         }
+    }
+
+    private static bool IsStandaloneBpmDefinition(string trimmed)
+    {
+        if (trimmed.Length < 2 || trimmed[0] != '(' || trimmed[^1] != ')')
+            return false;
+        var inner = trimmed.AsSpan(1, trimmed.Length - 2);
+        if (inner.IsEmpty || inner.IsWhiteSpace())
+            return false;
+        foreach (var c in inner)
+        {
+            if (!(char.IsDigit(c) || c == '.' || c == '+' || c == '-' || c == ' ' || c == '\t'))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsReservationMarkers(string source)
+    {
+        // ';' is the unambiguous reservation marker (never valid in plain simai).
+        if (source.IndexOf(';') >= 0)
+            return true;
+
+        for (var i = 0; i < source.Length; i++)
+        {
+            var c = source[i];
+            if (c == '<')
+            {
+                // Region markers are '<>' or '<' followed by (optional whitespace
+                // and) a digit or '>'. '<HS*'/ '<SV*' (valid simai) must NOT be
+                // treated as markers.
+                var j = i + 1;
+                while (j < source.Length && char.IsWhiteSpace(source[j])) j++;
+                if (j < source.Length && (source[j] == '>' || char.IsDigit(source[j])))
+                    return true;
+            }
+            else if (c == '.')
+            {
+                // A standalone period segment is a stray-close marker (and an error),
+                // but a decimal point inside a note/definition is not.
+                if (IsStandalonePeriod(source, i))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsStandalonePeriod(string source, int index)
+    {
+        var j = index - 1;
+        while (j >= 0 && char.IsWhiteSpace(source[j])) j--;
+        if (j >= 0 && source[j] != ',') return false;
+
+        var k = index + 1;
+        while (k < source.Length && char.IsWhiteSpace(source[k])) k++;
+        if (k < source.Length && source[k] != ',') return false;
+
+        return true;
     }
 
     private static bool AllSemicolons(string s)
