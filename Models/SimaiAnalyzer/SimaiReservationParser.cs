@@ -139,6 +139,12 @@ public static class SimaiReservationParser
                 i = lineEnd;
                 continue;
             }
+            if (trimmed.StartsWith("||"))
+            {
+                output.Append(line).Append('\n');
+                i = lineEnd;
+                continue;
+            }
             if (trimmed[0] == '&')
             {
                 output.Append(line).Append('\n');
@@ -259,7 +265,10 @@ public static class SimaiReservationParser
                             MarkerLength = len
                         };
                     else
+                    {
                         hole.ReservedBeats += t.Length * 4.0 / div;
+                        hole.Divisor = div;
+                    }
                     continue;
                 }
 
@@ -316,6 +325,7 @@ public static class SimaiReservationParser
                 issues.Add(new ReservationIssue(ReservationIssueKind.OverfillHole, excessStart, Math.Max(excessLen, 1), fillBeats, h.ReservedBeats));
                 foreach (var s in h.Fill)
                     Emit(s.Div, s.Text, s.Explicit);
+                div = h.DivBefore;
             }
             else
             {
@@ -341,7 +351,10 @@ public static class SimaiReservationParser
                     MarkerLength = length
                 };
             else
+            {
                 hole.ReservedBeats += semis * 4.0 / n;
+                hole.Divisor = n;
+            }
         }
     }
 
