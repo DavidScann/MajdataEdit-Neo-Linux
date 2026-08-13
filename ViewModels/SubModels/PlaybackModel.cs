@@ -187,7 +187,9 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         if (index < 0) index = 0;
         var nearestNote = timings[index];
 
-        return new Point(nearestNote.RawTextPositionX, nearestNote.RawTextPositionY - 1);
+        var markedOffset = _doc.MapFlatOffsetToMarked(nearestNote.RawTextPosition);
+        var (line, column) = _doc.GetMarkedLineColumn(markedOffset);
+        return new Point(column, line - 1);
     }
 
     public void IncreasePlaybackSpeed()
@@ -206,12 +208,16 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         CaretLine = line;
 
         var chartData = _doc.CurrentChartData;
+        var flatPosition = _doc.MapMarkedOffsetToFlat(rawPosition);
 
+        // The caret represents the text caret's position in the chart: on a note's
+        // segment it highlights that note; right after a comma it highlights the
+        // next segment's position (where the next note will be typed).
         var timings = chartData.CommaTimings;
         var nearestTiming = timings.Length > 0 ? timings[0] : default;
         foreach (var timing in timings)
         {
-            if (timing.RawTextPosition >= rawPosition)
+            if (timing.RawTextPosition >= flatPosition)
             {
                 nearestTiming = timing;
                 break;
@@ -223,7 +229,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         var currentCombo = 0;
         foreach (var note in notes)
         {
-            if (note.RawTextPosition >= rawPosition) break;
+            if (note.RawTextPosition >= flatPosition) break;
             currentCombo += note.Notes.Length;
         }
         CurrentCombo = currentCombo;
@@ -518,7 +524,9 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
         _lastReportedFollowTimingIndex = _followTimingIndex;
         var timing = timings[_followTimingIndex];
-        return new Point(timing.RawTextPositionX, timing.RawTextPositionY - 1);
+        var markedOffset = _doc.MapFlatOffsetToMarked(timing.RawTextPosition);
+        var (line, column) = _doc.GetMarkedLineColumn(markedOffset);
+        return new Point(column, line - 1);
     }
 
     private void ResetFollowCursorIndex()
