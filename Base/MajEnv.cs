@@ -110,7 +110,9 @@ public static class MajEnv
 #else
             if (OperatingSystem.IsWindows())
             {
-                return GetPath("MajdataViewX_Data\\Plugins\\x86_64\\bass.dll");
+                // The Windows Mono player lives in the View/ subfolder to keep
+                // its assembly probing away from the editor's .NET runtime DLLs.
+                return GetPath("View\\MajdataViewX_Data\\Plugins\\x86_64\\bass.dll");
             }
             else if (OperatingSystem.IsMacOS())
             {

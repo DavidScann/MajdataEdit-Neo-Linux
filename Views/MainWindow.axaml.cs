@@ -75,7 +75,12 @@ public partial class MainWindow : Window
         var isLinux = OperatingSystem.IsLinux();
 
         //pull up MajdataView
-        var viewPath = GetPath(isMac || isLinux ? "MajdataViewX" : "MajdataViewX.exe");
+        // The Windows Mono player probes its exe directory for assemblies and
+        // crashes if the editor's .NET runtime DLLs are there, so it lives in
+        // the View/ subfolder on Windows.
+        var viewPath = OperatingSystem.IsWindows()
+            ? GetPath("View\\MajdataViewX.exe")
+            : GetPath(isMac || isLinux ? "MajdataViewX" : "MajdataViewX.exe");
         if (File.Exists(viewPath) &&
             Process.GetProcessesByName("MajdataViewX").Length <= 0 &&
             Process.GetProcessesByName("Unity").Length <= 0)
