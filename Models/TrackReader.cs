@@ -15,17 +15,23 @@ class TrackReader : IDisposable
         // Linux: load BASS plugin for Opus support before Init.
         // libbassopus.so is expected in the same directory as libbass.so.
         // ManagedBass on Linux requires the full filename including ".so".
-        // Windows: same plugin (bassopus.dll) lives next to the editor exe.
         if (OperatingSystem.IsLinux())
         {
             try { Bass.PluginLoad("libbassopus.so"); } catch { /* plugin optional */ }
         }
-        else if (OperatingSystem.IsWindows())
-        {
-            try { Bass.PluginLoad(MajEnv.GetPath("bassopus.dll")); } catch { /* plugin optional */ }
-        }
         if (File.Exists(MajEnv.MajdataViewBassDllFile))
             NativeLibrary.Load(MajEnv.MajdataViewBassDllFile);
+        if (OperatingSystem.IsWindows())
+        {
+            // The Windows Mono player lives in View/, so bass.dll is not
+            // beside the editor exe; pre-load it above, then load the Opus
+            // plugin from the same directory.
+            var bassDir = Path.GetDirectoryName(MajEnv.MajdataViewBassDllFile);
+            var bassopusPath = bassDir != null
+                ? Path.Combine(bassDir, "bassopus.dll")
+                : MajEnv.GetPath("bassopus.dll");
+            try { Bass.PluginLoad(bassopusPath); } catch { /* plugin optional */ }
+        }
         Bass.Init(Bass.NoSoundDevice);
     }
 
