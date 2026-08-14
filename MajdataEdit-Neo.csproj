@@ -29,6 +29,10 @@
 		<EmbeddedResource Remove="Modules\**" />
 		<None Remove="Modules\**" />
 		<Compile Remove="Tests\**" />
+		<AvaloniaXaml Remove="MajdataEdit-Neo.Tests\**" />
+		<Compile Remove="MajdataEdit-Neo.Tests\**" />
+		<EmbeddedResource Remove="MajdataEdit-Neo.Tests\**" />
+		<None Remove="MajdataEdit-Neo.Tests\**" />
 		<AvaloniaXaml Remove="Library\**" />
 		<Compile Remove="Library\**" />
 		<EmbeddedResource Remove="Library\**" />

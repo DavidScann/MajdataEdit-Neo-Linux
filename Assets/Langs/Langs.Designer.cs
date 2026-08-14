@@ -267,6 +267,24 @@ namespace MajdataEdit_Neo.Assets.Langs {
             }
         }
         
+        internal static string Gui_FreezeSelection {
+            get {
+                return ResourceManager.GetString("Gui_FreezeSelection", resourceCulture);
+            }
+        }
+        
+        internal static string Gui_JumpToNextGap {
+            get {
+                return ResourceManager.GetString("Gui_JumpToNextGap", resourceCulture);
+            }
+        }
+        
+        internal static string Gui_FillGap {
+            get {
+                return ResourceManager.GetString("Gui_FillGap", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   查找类似 Follow Cursor 的本地化字符串。
         /// </summary>

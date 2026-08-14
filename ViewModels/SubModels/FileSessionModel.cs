@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MajdataEdit_Neo.Assets.Langs;
 using MajdataEdit_Neo.Models;
+using MajdataEdit_Neo.Models.SimaiAnalyzer;
 using MajdataEdit_Neo.Types;
 using MajdataEdit_Neo.Utils;
 using MajSimai;
@@ -11,6 +12,7 @@ using MsBox.Avalonia.Enums;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Types;
 using MajdataEdit_Neo.ViewModels.SubModels;
@@ -239,6 +241,17 @@ public partial class FileSessionModel : ViewModelBase, IAsyncDisposable
         var songTrackInfo = _trackReader.ReadTrack(directory);
         var content = await File.ReadAllTextAsync(maidataPath);
 
+        var sidecar = MaidataSidecar.Load(Path.Combine(directory, MaidataSidecar.FileName));
+        if (sidecar is not null && sidecar.MaidataChecksum == MaidataSidecar.Sha256(content))
+        {
+            for (var i = 0; i < 7 && i < metadata.Length && i < sidecar.Charts.Length; i++)
+            {
+                var marked = sidecar.Charts[i];
+                if (!string.IsNullOrEmpty(marked))
+                    metadata[i].Fumen = marked;
+            }
+        }
+
         MaidataDir = directory;
         SongTrackInfo = songTrackInfo;
         Doc.CurrentChartMetadata = metadata;
@@ -294,7 +307,7 @@ public partial class FileSessionModel : ViewModelBase, IAsyncDisposable
             Doc.CurrentSimaiFile.Charts[i] = new SimaiChart(
                 Doc.CurrentChartMetadata[i].Level,
                 Doc.CurrentChartMetadata[i].Designer,
-                Doc.CurrentChartMetadata[i].Fumen,
+                SimaiFlattener.Flatten(Doc.CurrentChartMetadata[i].Fumen ?? string.Empty).Flattened,
                 parsedChart.NoteTimings,
                 parsedChart.CommaTimings);
         }
@@ -302,18 +315,29 @@ public partial class FileSessionModel : ViewModelBase, IAsyncDisposable
         var tempPath = Path.Combine(MaidataDir, $".maidata.{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var stream = new FileStream(
-                tempPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                4096,
-                FileOptions.Asynchronous | FileOptions.WriteThrough))
-            {
-                await SimaiParser.DeparseAsync(Doc.CurrentSimaiFile, stream);
-            }
+            var maidata = await SimaiParser.DeparseAsync(Doc.CurrentSimaiFile);
+            await File.WriteAllTextAsync(tempPath, maidata);
 
             File.Move(tempPath, maidataPath, overwrite: true);
+
+            var sidecar = new MaidataSidecar
+            {
+                MaidataChecksum = MaidataSidecar.Sha256(maidata),
+                Charts = new string?[7]
+            };
+            for (var i = 0; i < 7; i++)
+            {
+                var marked = Doc.CurrentChartMetadata[i].Fumen;
+                if (string.IsNullOrEmpty(marked))
+                    continue;
+                if (SimaiFlattener.Flatten(marked).Flattened == marked)
+                    continue;
+                sidecar.Charts[i] = marked;
+            }
+            if (sidecar.Charts.All(c => c is null))
+                File.Delete(Path.Combine(MaidataDir, MaidataSidecar.FileName));
+            else
+                sidecar.Save(Path.Combine(MaidataDir, MaidataSidecar.FileName));
         }
         finally
         {

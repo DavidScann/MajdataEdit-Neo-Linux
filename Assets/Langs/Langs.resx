@@ -180,6 +180,15 @@
   <data name="Gui_FindAndReplace" xml:space="preserve">
     <value>Find and Replace</value>
   </data>
+  <data name="Gui_FreezeSelection" xml:space="preserve">
+    <value>Freeze Selection</value>
+  </data>
+  <data name="Gui_JumpToNextGap" xml:space="preserve">
+    <value>Jump to Next Gap</value>
+  </data>
+  <data name="Gui_FillGap" xml:space="preserve">
+    <value>Fill Gap…</value>
+  </data>
   <data name="Gui_Setting" xml:space="preserve">
     <value>Setting</value>
   </data>

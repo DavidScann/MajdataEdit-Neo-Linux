@@ -131,12 +131,30 @@ class SimaiVisualizerControl : Control
         set { SetAndRaise(IsAnimatedProperty, ref _isAnimated, value); }
     }
 
+    /// <summary>
+    /// Selected beat range (start, end) in the chart timeline; used to tint the
+    /// waveform under the editor's text selection. Negative when no selection.
+    /// </summary>
+    public static readonly DirectProperty<SimaiVisualizerControl, double[]> SelectionRangeProperty =
+    AvaloniaProperty.RegisterDirect<SimaiVisualizerControl, double[]>(
+        nameof(SelectionRange),
+        o => o.SelectionRange,
+        (o, v) => o.SelectionRange = v,
+        defaultBindingMode: Avalonia.Data.BindingMode.OneWay);
+    private double[] _selectionRange = Array.Empty<double>();
+    public double[] SelectionRange
+    {
+        get { return _selectionRange; }
+        set { SetAndRaise(SelectionRangeProperty, ref _selectionRange, value); }
+    }
+
     public SimaiVisualizerControl()
     {
         ClipToBounds = true;
 
 AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelProperty,
-            SimaiChartProperty, OffsetProperty, CaretTimeProperty, IsAnimatedProperty, SignaturesProperty);
+            SimaiChartProperty, OffsetProperty, CaretTimeProperty, IsAnimatedProperty, SignaturesProperty,
+            SelectionRangeProperty);
     }
 
     private sealed class AnimationState
@@ -237,6 +255,7 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
         private readonly List<(double, int, int)> _signatures;
         private readonly double _time;
         private readonly double _caretTime;
+        private readonly double[] _selectionRange;
         private readonly float _zoomLevel;
         private readonly float _offset;
         private readonly bool _isAnimated;
@@ -272,10 +291,11 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
 
         static readonly SKColor CaretColor = new(200, 0, 0, 200);
         static readonly SKColor GhostCursorColor = SKColors.Orange;
+        static readonly SKColor SelectionFillColor = new(30, 144, 255, 80); // translucent blue
 
         public CustomDrawOp(Rect bounds,
             TrackInfo trackInfo, double time, float zoomLevel, SimaiChart simaiChart, List<(double, int, int)> signatures,
-            float offset, double caretTime, bool isAnimated, AnimationState animationState,
+            float offset, double caretTime, double[] selectionRange, bool isAnimated, AnimationState animationState,
             RenderCache renderCache, Action requestNextFrame)
         {
             _trackInfo = trackInfo;
@@ -285,6 +305,7 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
             _signatures = signatures;
             _offset = offset;
             _caretTime = caretTime;
+            _selectionRange = selectionRange ?? Array.Empty<double>();
             _isAnimated = isAnimated;
             _animationState = animationState;
             _renderCache = renderCache;
@@ -475,12 +496,30 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
                     }
                 }
 
+                var visibleStartTime = currentTime - deltatime;
+                var visibleEndTime = currentTime + deltatime;
+
+                // Draw the selection overlay first (behind notes/lines) as a
+                // translucent blue band across the waveform's full height.
+                if (_selectionRange.Length >= 2 && _selectionRange[0] >= 0 && _selectionRange[1] > _selectionRange[0])
+                {
+                    var selStartTime = _selectionRange[0] + _offset;
+                    var selEndTime = _selectionRange[1] + _offset;
+                    var selX1 = (float)((selStartTime / step - virtualStartIndex) * linewidth);
+                    var selX2 = (float)((selEndTime / step - virtualStartIndex) * linewidth);
+                    if (selX2 > 0 && selX1 < width)
+                    {
+                        paint.Color = SelectionFillColor;
+                        paint.Style = SKPaintStyle.Fill;
+                        canvas.DrawRect(new SKRect(Math.Max(selX1, 0), 0, Math.Min(selX2, (float)width), (float)height), paint);
+                        paint.Style = SKPaintStyle.Stroke;
+                    }
+                }
+
                 double time = bpmChangeTimes.Count > 0 ? bpmChangeTimes[0] : 0;
                 paint.Color = BpmLineColor;
                 paint.StrokeWidth = 1;
 
-                var visibleStartTime = currentTime - deltatime;
-                var visibleEndTime = currentTime + deltatime;
                 var firstBpmIndex = Math.Max(0, LowerBound(bpmChangeTimes, visibleStartTime) - 1);
                 for (var i = firstBpmIndex; i < bpmChangeValues.Count; i++)
                 {
@@ -496,6 +535,9 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
                     if (beatTime > visibleEndTime) break;
                     var x = (float)((beatTime / step - virtualStartIndex) * linewidth);
                     canvas.DrawLine(x, 0, x, (float)height, paint);
+                    // Small yellow bar number just below the BPM label (baseline 10)
+                    // so they never overlap when a BPM change falls on a bar line.
+                    canvas.DrawText((i + 1).ToString(), x + 3f, 38, cache.TextFont, paint);
                 }
 
                 for (var i = LowerBound(weakBeats, visibleStartTime); i < weakBeats.Count; i++)
@@ -685,7 +727,7 @@ AffectsRender<SimaiVisualizerControl>(TimeProperty, TrackIfProperty, ZoomLevelPr
         if (TrackIf == null) return;
 
         context.Custom(new CustomDrawOp(new Rect(0, 0, Bounds.Width, Bounds.Height),
-            TrackIf, Time, ZoomLevel, SimaiChart ?? EmptyChart, Signatures ?? [], Offset, CaretTime,
+            TrackIf, Time, ZoomLevel, SimaiChart ?? EmptyChart, Signatures ?? [], Offset, CaretTime, SelectionRange,
             IsAnimated, _animationState, _renderCache, RequestNextAnimationFrame));
     }
 }

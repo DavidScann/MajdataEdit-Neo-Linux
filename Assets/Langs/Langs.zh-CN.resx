@@ -180,6 +180,15 @@
   <data name="Gui_FindAndReplace" xml:space="preserve">
     <value>查找和替换</value>
   </data>
+  <data name="Gui_FreezeSelection" xml:space="preserve">
+    <value>冻结选区</value>
+  </data>
+  <data name="Gui_JumpToNextGap" xml:space="preserve">
+    <value>跳转到下一个空位</value>
+  </data>
+  <data name="Gui_FillGap" xml:space="preserve">
+    <value>填充空位…</value>
+  </data>
   <data name="Gui_Setting" xml:space="preserve">
     <value>设置</value>
   </data>

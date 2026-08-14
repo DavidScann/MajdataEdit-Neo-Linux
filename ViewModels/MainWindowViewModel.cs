@@ -270,7 +270,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Session.Doc.Offset,
             Session.Doc.Designer,
             Session.Doc.Level,
-            Session.Doc.CurrentFumen,
+            Session.Doc.FlatFumen,
             simai.Commands,
             Session.Doc.SelectedDifficulty
         );
@@ -288,7 +288,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Session.Doc.Offset,
             Session.Doc.Designer,
             Session.Doc.Level,
-            Session.Doc.CurrentFumen,
+            Session.Doc.FlatFumen,
             simai.Commands,
             Session.Doc.SelectedDifficulty
         );
@@ -306,7 +306,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Session.Doc.Offset,
             Session.Doc.Designer,
             Session.Doc.Level,
-            Session.Doc.CurrentFumen,
+            Session.Doc.FlatFumen,
             simai.Commands,
             Session.Doc.SelectedDifficulty
         );
@@ -324,7 +324,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Session.Doc.Offset,
             Session.Doc.Designer,
             Session.Doc.Level,
-            Session.Doc.CurrentFumen,
+            Session.Doc.FlatFumen,
             simai.Commands,
             Session.Doc.SelectedDifficulty
         );

@@ -65,6 +65,9 @@
 					<MenuItem Header="{local:I18N Gui_ChartInfo}" Command="{Binding OpenChartInfoWindow}"/>
 					<Separator/>
 					<MenuItem Header="{local:I18N Gui_FindAndReplace}" PointerPressed="FindReplace_PointerPressed"/>
+					<MenuItem Header="{local:I18N Gui_FreezeSelection}" Click="FreezeSelection_Click"/>
+					<MenuItem Header="{local:I18N Gui_JumpToNextGap}" Click="JumpToNextGap_Click"/>
+					<MenuItem Header="{local:I18N Gui_FillGap}" Click="FillGap_Click"/>
 					<Separator/>
 				</MenuItem>
 				<MenuItem Header="{local:I18N Gui_Setting}">
@@ -189,6 +192,7 @@
 											 Time="{Binding Session.Playback.TrackTime}" TrackIf="{Binding Session.SongTrackInfo}"
 											 ZoomLevel="{Binding Session.Playback.TrackZoomLevel}" SimaiChart="{Binding Session.Doc.CurrentChartData}"
 											 Offset="{Binding Session.Doc.Offset}" CaretTime="{Binding Session.Playback.CaretTime}"
+											 SelectionRange="{Binding Session.Playback.SelectionRange}"
 											 IsAnimated ="{Binding Settings.IsAnimated}" Signatures="{Binding Session.Doc.Signatures}"/>
 			<DockPanel Grid.Row="4" >
 				<Button Name="ZoomOut" DockPanel.Dock="Bottom" Width="30" Height="30" Margin="10">
