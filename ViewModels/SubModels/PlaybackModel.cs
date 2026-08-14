@@ -292,7 +292,14 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
     public async void Stop(bool toStart = true)
     {
         if (_isStopping)
+        {
+            // A stop is already in flight; still record the stricter
+            // reset intent so the pending OnPlayStopped returns to
+            // _playStartTime instead of dropping the request.
+            if (toStart)
+                _isBackToStartOnPlayStop = true;
             return;
+        }
 
         try
         {
