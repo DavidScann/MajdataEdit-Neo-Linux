@@ -244,7 +244,7 @@ public partial class FileSessionModel : ViewModelBase, IAsyncDisposable
         var sidecar = MaidataSidecar.Load(Path.Combine(directory, MaidataSidecar.FileName));
         if (sidecar is not null && sidecar.MaidataChecksum == MaidataSidecar.Sha256(content))
         {
-            for (var i = 0; i < 7 && i < metadata.Length; i++)
+            for (var i = 0; i < 7 && i < metadata.Length && i < sidecar.Charts.Length; i++)
             {
                 var marked = sidecar.Charts[i];
                 if (!string.IsNullOrEmpty(marked))

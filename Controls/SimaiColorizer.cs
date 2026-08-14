@@ -132,7 +132,7 @@ public sealed partial class SimaiColorizer : DocumentColorizingTransformer
     [GeneratedRegex(@"(<\d+>|<>)", RegexOptions.Compiled)]
     private static partial Regex ReservationRegionRegex();
 
-    [GeneratedRegex(@"\{(\d+(?:\.\d+)?);+\}", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\{\d+(?:\.\d+)?\};+", RegexOptions.Compiled)]
     private static partial Regex ReservationHoleRegex();
 
     [GeneratedRegex(@"^\s*\.\s*$", RegexOptions.Compiled)]

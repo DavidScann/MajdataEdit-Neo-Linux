@@ -8,7 +8,7 @@
     },
     {
       "name": "entity.name.tag.reservation-hole.simai",
-      "match": "\\{(\\d+(?:\\.\\d+)?);+\\}"
+      "match": "\\{\\d+(?:\\.\\d+)?\\};+"
     },
     {
       "name": "punctuation.terminator.simai",

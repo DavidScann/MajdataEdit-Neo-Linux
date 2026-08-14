@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MajdataEdit_Neo.Types.SimaiAnalyzer;
 
 namespace MajdataEdit_Neo.Models.SimaiAnalyzer;
@@ -35,6 +36,11 @@ public static class SimaiChecker
         {
             SimaiDefinitionChecker.CheckSegment(context, segments[i]);
         }
+
+        // Ordinary diagnostics above were computed on the flattened text; snapshot
+        // them and translate positions back to the marked source before appending
+        // reservation issues (which already carry marked positions).
+        var ordinaryDiagnosticsCount = context.Diagnostics.Count;
 
         foreach (var issue in reservation.Issues)
         {
@@ -84,7 +90,38 @@ public static class SimaiChecker
             }
         }
 
+        // Ordinary diagnostics were computed on the flattened text; translate
+        // their positions back to the marked source so underlines land correctly.
+        if (reservation.PositionMap.Count > 0)
+        {
+            for (var d = 0; d < ordinaryDiagnosticsCount; d++)
+            {
+                var diag = context.Diagnostics[d];
+                var flatOffset = diag.PositionStart.Absolute;
+                var markedOffset = MapFlatToMarked(reservation, flatOffset);
+                if (markedOffset != flatOffset)
+                {
+                    context.Diagnostics[d] = new SimaiDiagnostic(
+                        diag.Severity, diag.Message, diag.Detail,
+                        PositionAt(fumen, markedOffset), diag.Length);
+                }
+            }
+        }
+
         return context.Diagnostics;
+    }
+
+    private static int MapFlatToMarked(ReservationResult reservation, int flatOffset)
+    {
+        // Snap to the marked START of the containing emitted segment. Diagnostics
+        // underline whole segments, so interpolating within the segment would skew
+        // positions by re-declared divisor prefixes.
+        foreach (var point in reservation.PositionMap)
+        {
+            if (flatOffset >= point.FlatStart && flatOffset < point.FlatStart + point.FlatLength)
+                return point.MarkedStart;
+        }
+        return flatOffset;
     }
 
     private static TextPosition PositionAt(string source, int offset)

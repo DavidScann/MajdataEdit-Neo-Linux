@@ -24,7 +24,20 @@ public sealed class MaidataSidecar
             return null;
         try
         {
-            return JsonSerializer.Deserialize<MaidataSidecar>(File.ReadAllText(path));
+            var sidecar = JsonSerializer.Deserialize<MaidataSidecar>(File.ReadAllText(path));
+            // A sidecar written by an older/foreign tool may carry a truncated or
+            // null Charts array; normalize it so consumers can index safely.
+            if (sidecar is null)
+                return null;
+            if (sidecar.Charts is null)
+                sidecar.Charts = new string?[7];
+            else if (sidecar.Charts.Length < 7)
+            {
+                var charts = new string?[7];
+                Array.Copy(sidecar.Charts, charts, sidecar.Charts.Length);
+                sidecar.Charts = charts;
+            }
+            return sidecar;
         }
         catch (Exception)
         {

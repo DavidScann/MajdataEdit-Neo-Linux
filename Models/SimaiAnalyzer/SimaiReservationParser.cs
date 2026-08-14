@@ -119,6 +119,26 @@ public static class SimaiReservationParser
                 positionMap.Add(new ReservationMapPoint(markedOffset, Math.Max(markedLength, 1), flatStart, flatLength));
         }
 
+        // Emits a field that carries its own leading definitions (BPM/HS/SV/beat)
+        // verbatim, without re-declaring a divisor. Beat accounting uses accountDiv.
+        void EmitRaw(string text, int markedOffset, int markedLength, double accountDiv)
+        {
+            if (regions.Count > 0)
+                regions[^1].Beats += 4.0 / accountDiv;
+            if (hole is not null)
+            {
+                hole.Fill.Add(new Slot(accountDiv, text, markedOffset, markedLength, true));
+                return;
+            }
+            // If the field itself declares a beat def, later bare fields inherit
+            // it; otherwise force the next emit to redeclare the divisor.
+            outDiv = text.IndexOf('{') >= 0 ? accountDiv : -1.0;
+            var flatStart = output.Length + curLine.Length;
+            curLine.Append(text).Append(',');
+            var flatLength = output.Length + curLine.Length - flatStart;
+            positionMap.Add(new ReservationMapPoint(markedOffset, Math.Max(markedLength, 1), flatStart, flatLength));
+        }
+
         int i = 0;
         while (i < source.Length)
         {
@@ -217,7 +237,7 @@ public static class SimaiReservationParser
                         issues.Add(new ReservationIssue(ReservationIssueKind.StrayPeriod, baseOffset + off, 1, 0, 0));
                         continue;
                     }
-                    CloseHole();
+                    CloseHole(baseOffset + off + 1);
                     continue;
                 }
 
@@ -228,6 +248,11 @@ public static class SimaiReservationParser
                         issues.Add(new ReservationIssue(ReservationIssueKind.StrayRegionClose, baseOffset + off, 2, 0, 0));
                         continue;
                     }
+                    if (hole is not null)
+                    {
+                        issues.Add(new ReservationIssue(ReservationIssueKind.UnclosedHole, hole.StartOffset, Math.Max(hole.MarkerLength, 1), 0, hole.ReservedBeats));
+                        continue;
+                    }
                     CloseRegion();
                     continue;
                 }
@@ -235,12 +260,26 @@ public static class SimaiReservationParser
                 if (t.Length >= 2 && t[0] == '<' && t[^1] == '>')
                 {
                     var inner = t.AsSpan(1, t.Length - 2).Trim();
+                    // HS/SV speed definitions are valid simai: pass them through
+                    // verbatim (they may end in '>' without a following note).
+                    if (t.StartsWith("<HS", StringComparison.Ordinal) ||
+                        t.StartsWith("<SV", StringComparison.Ordinal))
+                    {
+                        if (!isDanglingField)
+                            EmitRaw(t, baseOffset + off, spanLen, div);
+                        continue;
+                    }
                     if (inner.Length == 0)
                     {
                         // "< >" with whitespace: treat like "<>" (close)
                         if (regions.Count == 0)
                         {
                             issues.Add(new ReservationIssue(ReservationIssueKind.StrayRegionClose, baseOffset + off, len, 0, 0));
+                            continue;
+                        }
+                        if (hole is not null)
+                        {
+                            issues.Add(new ReservationIssue(ReservationIssueKind.UnclosedHole, hole.StartOffset, Math.Max(hole.MarkerLength, 1), 0, hole.ReservedBeats));
                             continue;
                         }
                         CloseRegion();
@@ -256,18 +295,34 @@ public static class SimaiReservationParser
                             regions.Add(new Region { Beats = 0, OpenOffset = baseOffset + off });
                         continue;
                     }
-                    // Not a region marker: HS/SV speed definitions are valid simai.
-                    if (!t.StartsWith("<HS", StringComparison.Ordinal) &&
-                        !t.StartsWith("<SV", StringComparison.Ordinal))
-                        issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
+                    issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
                     continue;
                 }
 
                 if (t.Length > 2 && t[0] == '<')
                 {
-                    if (!t.StartsWith("<HS", StringComparison.Ordinal) &&
-                        !t.StartsWith("<SV", StringComparison.Ordinal))
-                        issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
+                    // HS/SV speed definitions are valid simai and must pass through
+                    // verbatim; only unknown <...> markers are structural errors.
+                    if (t.StartsWith("<HS", StringComparison.Ordinal) ||
+                        t.StartsWith("<SV", StringComparison.Ordinal))
+                    {
+                        if (isDanglingField)
+                            continue;
+                        // The field may carry an embedded beat def (e.g.
+                        // <HS*1.5>{4} 5,); parse it so the divisor tracks.
+                        var closeIdx = t.IndexOf('>');
+                        var beatPart = closeIdx >= 0 && closeIdx + 1 < t.Length ? t[(closeIdx + 1)..] : string.Empty;
+                        var beatMatch = DefRegex().Match(beatPart);
+                        var speedDiv = div;
+                        if (beatMatch.Success)
+                        {
+                            speedDiv = double.Parse(beatMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                            div = speedDiv;
+                        }
+                        EmitRaw(t, baseOffset + off, spanLen, speedDiv);
+                        continue;
+                    }
+                    issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
                     continue;
                 }
 
@@ -279,6 +334,11 @@ public static class SimaiReservationParser
                     var semis = rest.Trim();
                     if (rest.Length > 0 && semis.Length > 0 && AllSemicolons(semis))
                     {
+                        if (n <= 0)
+                        {
+                            issues.Add(new ReservationIssue(ReservationIssueKind.BadRegionMarker, baseOffset + off, len, 0, 0));
+                            continue;
+                        }
                         var prev = div;
                         div = n;
                         OpenOrExtendHole(n, prev, semis.Length, baseOffset + off, len);
@@ -327,7 +387,30 @@ public static class SimaiReservationParser
                 if (isDanglingField)
                     continue; // MajSimai drops the dangling tail
 
-                if (hole is not null)
+                // Fields with leading definitions (e.g. "(180){16}1" or
+                // "(180)1") carry their own divisor and must be emitted verbatim;
+                // plain fields go through the normal divisor-tracked emit path.
+                var hasLeadingDefinition = t[0] == '(' || t[0] == '<';
+                if (hasLeadingDefinition)
+                {
+                    var embeddedDiv = div;
+                    var firstBrace = t.IndexOf('{');
+                    if (firstBrace >= 0)
+                    {
+                        var embeddedMatch = DefRegex().Match(t[firstBrace..]);
+                        if (embeddedMatch.Success)
+                        {
+                            var parsed = double.Parse(embeddedMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                            if (parsed > 0)
+                            {
+                                embeddedDiv = parsed;
+                                div = parsed;
+                            }
+                        }
+                    }
+                    EmitRaw(t, baseOffset + off, spanLen, embeddedDiv);
+                }
+                else if (hole is not null)
                     hole.Fill.Add(new Slot(div, t, baseOffset + off, spanLen, false));
                 else
                     Emit(div, t, false, baseOffset + off, spanLen);
@@ -368,7 +451,7 @@ public static class SimaiReservationParser
             }
         }
 
-        void CloseHole()
+        void CloseHole(int periodEndOffset)
         {
             var h = hole!;
             hole = null;
@@ -393,21 +476,40 @@ public static class SimaiReservationParser
                 var excessLen = last.Offset + last.Length - excessStart;
                 issues.Add(new ReservationIssue(ReservationIssueKind.OverfillHole, excessStart, Math.Max(excessLen, 1), fillBeats, h.ReservedBeats));
                 foreach (var s in h.Fill)
-                    Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
+                {
+                    if (s.Text.StartsWith('(') || s.Text.StartsWith('<'))
+                        EmitRaw(s.Text, s.Offset, s.Length, s.Div);
+                    else
+                        Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
+                }
                 div = h.DivBefore;
             }
             else
             {
                 foreach (var s in h.Fill)
-                    Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
+                {
+                    if (s.Text.StartsWith('(') || s.Text.StartsWith('<'))
+                        EmitRaw(s.Text, s.Offset, s.Length, s.Div);
+                    else
+                        Emit(s.Div, s.Text, s.Explicit, s.Offset, s.Length);
+                }
                 outDiv = -1.0; // force the first remainder chunk to re-declare its divisor
                 foreach (var chunk in Greedy(h.ReservedBeats - fillBeats))
                     Emit(chunk, string.Empty, false);
                 div = h.DivBefore;
             }
-            spans.Add(new ReservationSpan(h.StartOffset, Math.Max(h.MarkerLength, 1), h.ReservedBeats, fillBeats, h.Divisor));
+            spans.Add(new ReservationSpan(h.StartOffset, Math.Max(periodEndOffset - h.StartOffset, 1), h.ReservedBeats, fillBeats, h.Divisor));
+            // Bridge point: the marked period (periodEndOffset) maps to the flat
+            // position right after the hole's emitted content. This anchors
+            // marked->flat interpolation across the stripped marker run, so the
+            // waveform selection overlay stays aligned after holes.
+            if (positionMap.Count > 0)
+            {
+                var lastPoint = positionMap[^1];
+                var flatEnd = lastPoint.FlatStart + lastPoint.FlatLength;
+                positionMap.Add(new ReservationMapPoint(periodEndOffset, 1, flatEnd, 1));
+            }
         }
-
         void OpenOrExtendHole(double n, double prev, int semis, int offset, int length)
         {
             if (hole is null)
@@ -532,7 +634,20 @@ public static class SimaiReservationParser
                 }
             }
             if (!emitted)
+            {
+                // Remainder smaller than {64}: emit the exact divisor that
+                // produces it (e.g. {96} for a 1/24-beat remainder), which
+                // arbitrary positive simai divisors allow.
+                var exact = 4.0 / beats;
+                var rounded = Math.Round(exact);
+                if (exact > 0 && double.IsFinite(exact) && Math.Abs(exact - rounded) < 1e-6 && rounded >= 1)
+                {
+                    yield return rounded;
+                    beats = 0;
+                    continue;
+                }
                 throw new InvalidOperationException($"Cannot emit remainder {beats} beats.");
+            }
         }
     }
 }
