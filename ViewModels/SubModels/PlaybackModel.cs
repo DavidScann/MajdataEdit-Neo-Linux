@@ -71,6 +71,13 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
     [ObservableProperty]
     private double _caretTime = 0d;
 
+    /// <summary>
+    /// Selected beat range [start, end] in chart time, or empty when there is no
+    /// selection. Feeds the waveform's translucent selection overlay.
+    /// </summary>
+    [ObservableProperty]
+    private double[] _selectionRange = Array.Empty<double>();
+
     [ObservableProperty]
     private bool _isFollowCursor;
 

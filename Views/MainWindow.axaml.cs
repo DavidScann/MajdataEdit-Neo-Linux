@@ -103,6 +103,7 @@ public partial class MainWindow : Window
         textEditor.TextChanged += TextEditor_TextChanged;
         textEditor.TextArea.TextEntered += TextEditor_TextArea_TextEntered;
         textEditor.TextArea.Caret.PositionChanged += Caret_PositionChanged;
+        textEditor.TextArea.SelectionChanged += TextEditor_SelectionChanged;
         textEditor.TextArea.AddHandler(InputElement.KeyDownEvent, TextEditor_PreviewKeyDown, RoutingStrategies.Tunnel);
         textEditor.TextArea.AddHandler(InputElement.PointerPressedEvent, TextEditor_PreviewPointerPressed, RoutingStrategies.Tunnel);
         textEditor.Options.HighlightCurrentLine = true;
@@ -638,14 +639,38 @@ public partial class MainWindow : Window
         }
     }
 
+    private void TextEditor_SelectionChanged(object? sender, EventArgs e)
+    {
+        // SelectionChanged fires on every caret move, not just actual
+        // selections. Only recompute the waveform overlay when a real
+        // non-empty selection exists; otherwise clear it cheaply.
+        if (textEditor.SelectionLength <= 0)
+        {
+            if (viewModel.Session.Playback.SelectionRange.Length > 0)
+                viewModel.Session.Playback.SelectionRange = Array.Empty<double>();
+            return;
+        }
+
+        var selStart = textEditor.SelectionStart;
+        var range = viewModel.Session.Doc.GetSelectionTimeRange(selStart, selStart + textEditor.SelectionLength);
+        viewModel.Session.Playback.SelectionRange = range ?? Array.Empty<double>();
+    }
+
     private void FreezeSelection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var selection = textEditor.SelectedText;
-        if (string.IsNullOrEmpty(selection))
+        var selStart = textEditor.SelectionStart;
+        var selEnd = selStart + textEditor.SelectionLength;
+        if (selEnd <= selStart)
             return;
-        var replacement = "<1>\n" + selection + "\n<>\n";
-        textEditor.SelectedText = replacement;
-        textEditor.CaretOffset = textEditor.SelectionStart;
+
+        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var replacement = SimaiBeatMap.FreezeSelection(fumen, selStart, selEnd, out var effStart, out var effEnd);
+        if (string.IsNullOrEmpty(replacement))
+            return;
+
+        textEditor.Document.Replace(effStart, Math.Max(effEnd - effStart, 0), replacement);
+        textEditor.CaretOffset = effStart;
+        textEditor.Focus();
     }
 
     private void JumpToNextGap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -673,8 +698,10 @@ public partial class MainWindow : Window
     {
         var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
         var result = SimaiFlattener.Flatten(fumen);
+        var caret = textEditor.CaretOffset;
         var hole = result.Spans
-            .Where(s => s.FillBeats < s.ReservedBeats - 1e-9 && s.Offset <= textEditor.CaretOffset)
+            .Where(s => s.FillBeats < s.ReservedBeats - 1e-9 &&
+                        s.Offset <= caret && caret < s.Offset + s.Length)
             .OrderByDescending(s => s.Offset)
             .FirstOrDefault();
         if (hole == default) return;
