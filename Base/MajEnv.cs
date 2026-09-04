@@ -98,15 +98,15 @@ public static partial class MajEnv
 #if DEBUG
             if (OperatingSystem.IsWindows())
             {
-                return GetPath("..\\..\\..\\runtimes\\win-x64\\native\\bass.dll");
+                return GetPath("../../../runtimes/win-x64/native/bass.dll");
             }
             else if (OperatingSystem.IsMacOS())
             {
-                return GetPath("..\\..\\..\\runtimes\\osx\\native\\libbass.dylib");
+                return GetPath("../../../runtimes/osx/native/libbass.dylib");
             }
             else if (OperatingSystem.IsLinux())
             {
-                return GetPath("..\\..\\..\\runtimes\\linux-x64\\native\\libbass.so");
+                return GetPath("../../../runtimes/linux-x64/native/libbass.so");
             }
             else
             {
