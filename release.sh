@@ -7,7 +7,7 @@ set -euo pipefail
 # and creates a release ZIP.
 #
 # Arguments:
-#   tag        - Git tag for this release (e.g. v6.0.0-linux.2)
+#   tag        - Git tag for this release (e.g. v6.2.0-linux.1)
 #   unity-dir  - Directory containing the Unity IL2CPP build.
 #                Default: ../MajdataViewX/build/Linux
 #   --editor-only - Build the release without the Unity player (no View).

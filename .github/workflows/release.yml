@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v6.0.0-linux.3). Empty = v6.0.0-linux.<run_number>'
+        description: 'Release version tag (e.g. v6.2.0-linux.1). Empty = v6.2.0-linux.<run_number>'
         required: false
         default: ''
 
@@ -68,7 +68,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          TAG="${VERSION:-v6.0.0-linux.${{ github.run_number }}}"
+          TAG="${VERSION:-v6.2.0-linux.${{ github.run_number }}}"
           OUTDIR="/tmp/majdata-release-$TAG/MajdataX-Linux-${TAG}"
           mkdir -p "$OUTDIR"
 

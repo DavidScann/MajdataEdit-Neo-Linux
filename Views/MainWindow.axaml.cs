@@ -11,6 +11,7 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
 using AvaloniaEdit.Utils;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using MajdataEdit_Neo.Assets.Langs;
 using MajdataEdit_Neo.Base;
 using MajdataEdit_Neo.Controls;
@@ -23,7 +24,6 @@ using MajdataEdit_Neo.Types.Plugin;
 using MajdataEdit_Neo.Types.SimaiAnalyzer;
 using MajdataEdit_Neo.Utils;
 using MajdataEdit_Neo.ViewModels;
-using MajdataEdit_Neo.ViewModels.SubModels;
 using MsBox.Avalonia.Enums;
 using System;
 using System.Collections.Generic;
@@ -34,8 +34,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using static MajdataEdit_Neo.Base.MajEnv;
-using static MajdataEdit_Neo.Utils.FFmpegChecker;
-using MsBoxIcon = MsBox.Avalonia.Enums.Icon;
 
 namespace MajdataEdit_Neo.Views;
 
@@ -58,7 +56,7 @@ public partial class MainWindow : Window
     //behind elements
     readonly DispatcherTimer _debounceTimer;
     bool _analysisRunning;
-    PlaybackModel? _subscribedPlayback;
+    MainWindowViewModel? _subscribedPlayback;
     bool _isTextChangedBeforeCaretMoving;
     bool _isHandlingCtrlClick;
 
@@ -146,6 +144,10 @@ public partial class MainWindow : Window
         //setup debounce timer
         _debounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(114.514) };
         _debounceTimer.Tick += _debounceTimer_Tick;
+
+        WeakReferenceMessenger.Default.Register<FocusEditorMsg>(this, (_, _) =>
+            Dispatcher.UIThread.Post(() => { textEditor.TextArea.Focus(); })
+        );
     }
 
     private void ConfigureKeyBindings()
@@ -187,7 +189,7 @@ public partial class MainWindow : Window
 
     private void ExecutePluginAction(string iconKey)
     {
-        var action = viewModel.Session.Plugins.PluginItems
+        var action = viewModel.PluginItems
             .OfType<PluginAction>()
             .FirstOrDefault(item => item.IconKey == iconKey);
 
@@ -199,7 +201,7 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object? sender, RoutedEventArgs e)
     {
-        var setting = viewModel.Settings.Settings.WindowSetting;
+        var setting = viewModel.Settings.WindowSetting;
         this.Position = new PixelPoint(setting.PosX, setting.PosY);
         this.Width = setting.Width;
         this.Height = setting.Height;
@@ -207,11 +209,11 @@ public partial class MainWindow : Window
         LoadPluginsToMenu();
         viewModel.RequestPluginActionExecution += ViewModel_RequestPluginActionExecution;
 
-        if (viewModel.Settings.Settings.EditSetting.AutoCheckUpdatesOnStartup)
+        if (viewModel.Settings.EditSetting.AutoCheckUpdatesOnStartup)
         {
-            await viewModel.Update.CheckUpdateAsync(true);
+            await viewModel.CheckUpdateAsync(true);
         }
-        await viewModel.Session.Playback.ConnectToPlayerAsync();
+        await viewModel.ConnectToPlayerAsync();
     }
 
     private void LoadPluginsToMenu()
@@ -219,7 +221,7 @@ public partial class MainWindow : Window
         MenuItem editMenu = this.FindControl<MenuItem>("EditMenu")!;
         MenuFlyout editorFlyout = (MenuFlyout)this.FindControl<TextEditor>("Editor")!.ContextFlyout!;
 
-        foreach (var item in viewModel.Session.Plugins.PluginItems)
+        foreach (var item in viewModel.PluginItems)
         {
             if (item is PluginAction action)
             {
@@ -278,8 +280,8 @@ public partial class MainWindow : Window
         if (haveAsked) return;
         e.Cancel = true;
         haveAsked = true;
-        viewModel.Settings.SetWindowLastState(this);
-        var shouldClose = !await viewModel.Session.AskSave();
+        viewModel.SetWindowLastState(this);
+        var shouldClose = !await viewModel.AskSave();
         if (shouldClose)
         {
             var viewx = Process.GetProcessesByName("MajdataViewX");
@@ -315,7 +317,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && viewModel.Session.Tools.CancelCurrentOperation())
+        if (e.Key == Key.Escape && viewModel.CancelCurrentFFmpeg())
         {
             e.Handled = true;
             return;
@@ -347,7 +349,7 @@ public partial class MainWindow : Window
         var delta = x - lastX;
         if (point.Properties.IsLeftButtonPressed)
         {
-            var docseek = viewModel.Session.Playback.SlideTrackTime((float)delta * 10f / Width, viewModel.Session.SongTrackInfo, viewModel.Session.Doc.CurrentChartData, viewModel.Session.Doc.CurrentSimaiFile?.Offset ?? 0);
+            var docseek = viewModel.SlideTrackTime((float)delta * 10f / Width, viewModel.SongTrackInfo, viewModel.CurrentChartData, viewModel.CurrentSimaiFile?.Offset ?? 0);
             SeekToDocPos(docseek, textEditor);
         }
         lastX = x;
@@ -355,11 +357,11 @@ public partial class MainWindow : Window
 
     private void ZoomIn_Click(object? sender, RoutedEventArgs e)
     {
-        viewModel.Session.Playback.SlideZoomLevel(-0.3f);
+        viewModel.SlideZoomLevel(-0.3f);
     }
     private void ZoomOut_Click(object? sender, RoutedEventArgs e)
     {
-        viewModel.Session.Playback.SlideZoomLevel(0.3f);
+        viewModel.SlideZoomLevel(0.3f);
     }
 
     private void First_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
@@ -387,11 +389,11 @@ public partial class MainWindow : Window
     {
         if (IsCtrlKeyDown)
         {
-            viewModel.Session.Playback.SlideZoomLevel(-0.3f * (float)e.Delta.Y);
+            viewModel.SlideZoomLevel(-0.3f * (float)e.Delta.Y);
         }
         else
         {
-            var docseek = viewModel.Session.Playback.SlideTrackTime(e.Delta.Y, viewModel.Session.SongTrackInfo, viewModel.Session.Doc.CurrentChartData, (viewModel.Session.Doc.CurrentSimaiFile?.Offset ?? 0));
+            var docseek = viewModel.SlideTrackTime(e.Delta.Y, viewModel.SongTrackInfo, viewModel.CurrentChartData, (viewModel.CurrentSimaiFile?.Offset ?? 0));
             SeekToDocPos(docseek, textEditor);
         }
     }
@@ -537,23 +539,23 @@ public partial class MainWindow : Window
 
         try
         {
-            await viewModel.Session.Doc.SetFumenContent(textEditor.Text);
+            await viewModel.SetFumenContent(textEditor.Text);
 
             var seek = textEditor.CaretOffset;
             // Text edits update parsed caret timing, but must not seek playback.
             UpdateCaretPosition(seek, false);
             _isTextChangedBeforeCaretMoving = false;
 
-            var fumen = viewModel.Session.Doc
-                .CurrentChartMetadata[viewModel.Session.Doc.SelectedDifficulty]
+            var fumen = viewModel
+                .CurrentChartMetadata[viewModel.SelectedDifficulty]
                 .Fumen;
             var diags = await Task.Run(() => SimaiChecker.Check(fumen));
 
-            viewModel.Session.Doc.SimaiDiagnostics = diags;
+            viewModel.SimaiDiagnostics = diags;
             markerService.UpdateDiags(diags);
 
             var signatures = new List<(double, int, int)>();
-            var timingList = viewModel.Session.Doc.CurrentChartData.CommaTimings;
+            var timingList = viewModel.CurrentChartData.CommaTimings;
             if (timingList.Length > 0)
             {
                 var firstTiming = timingList[0];
@@ -577,7 +579,7 @@ public partial class MainWindow : Window
                 signatures.Add((0, 4, 4));
             }
 
-            viewModel.Session.Doc.Signatures = signatures;
+            viewModel.Signatures = signatures;
         }
         catch (Exception ex)
         {
@@ -651,14 +653,14 @@ public partial class MainWindow : Window
         // non-empty selection exists; otherwise clear it cheaply.
         if (textEditor.SelectionLength <= 0)
         {
-            if (viewModel.Session.Playback.SelectionRange.Length > 0)
-                viewModel.Session.Playback.SelectionRange = Array.Empty<double>();
+            if (viewModel.SelectionRange.Length > 0)
+                viewModel.SelectionRange = Array.Empty<double>();
             return;
         }
 
         var selStart = textEditor.SelectionStart;
-        var range = viewModel.Session.Doc.GetSelectionTimeRange(selStart, selStart + textEditor.SelectionLength);
-        viewModel.Session.Playback.SelectionRange = range ?? Array.Empty<double>();
+        var range = viewModel.GetSelectionTimeRange(selStart, selStart + textEditor.SelectionLength);
+        viewModel.SelectionRange = range ?? Array.Empty<double>();
     }
 
     private void FreezeSelection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -668,7 +670,7 @@ public partial class MainWindow : Window
         if (selEnd <= selStart)
             return;
 
-        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var fumen = viewModel.CurrentFumen ?? string.Empty;
         var replacement = SimaiBeatMap.FreezeSelection(fumen, selStart, selEnd, out var effStart, out var effEnd);
         if (string.IsNullOrEmpty(replacement))
             return;
@@ -680,7 +682,7 @@ public partial class MainWindow : Window
 
     private void JumpToNextGap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var fumen = viewModel.CurrentFumen ?? string.Empty;
         var result = SimaiFlattener.Flatten(fumen);
         var target = result.Spans
             .Where(s => s.FillBeats < s.ReservedBeats - 1e-9 && s.Offset > textEditor.CaretOffset)
@@ -701,7 +703,7 @@ public partial class MainWindow : Window
 
     private void FillGap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var fumen = viewModel.Session.Doc.CurrentFumen ?? string.Empty;
+        var fumen = viewModel.CurrentFumen ?? string.Empty;
         var result = SimaiFlattener.Flatten(fumen);
         var caret = textEditor.CaretOffset;
         var hole = result.Spans
@@ -735,7 +737,7 @@ public partial class MainWindow : Window
 
     private void UpdateCaretPosition(int offset, bool setTrackTime)
     {
-        viewModel.Session.Playback.SetCaretPosition(
+        viewModel.SetCaretPosition(
             offset,
             textEditor.TextArea.Caret.Line,
             setTrackTime);
@@ -749,7 +751,7 @@ public partial class MainWindow : Window
 
         if (DataContext is MainWindowViewModel vm)
         {
-            _subscribedPlayback = vm.Session.Playback;
+            _subscribedPlayback = vm;
             _subscribedPlayback.RequestSeekToDocPos += Playback_RequestSeekToDocPos;
         }
     }
@@ -765,7 +767,7 @@ public partial class MainWindow : Window
     private void DetachEventHandlers()
     {
         _debounceTimer.Stop();
-        viewModel.Session.Tools.CancelCurrentOperation();
+        viewModel.CancelCurrentFFmpeg();
         viewModel.RequestPluginActionExecution -= ViewModel_RequestPluginActionExecution;
         if (_subscribedPlayback is not null)
         {
@@ -774,13 +776,4 @@ public partial class MainWindow : Window
         }
     }
 }
-
-
-
-
-
-
-
-
-
 

@@ -3,7 +3,7 @@
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0</TargetFramework>
 		<LangVersion>preview</LangVersion>
-		<Version>6.1.1</Version>
+		<Version>6.2.0</Version>
 		<Nullable>enable</Nullable>
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -12,6 +12,22 @@
 		<RootNamespace>MajdataEdit_Neo</RootNamespace>
 		<NeutralResourcesLanguage>en-US</NeutralResourcesLanguage>
 		<ApplicationIcon>Assets/favicon.ico</ApplicationIcon>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<IsWindows Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'">true</IsWindows>
+		<IsOSX Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX)))' == 'true'">true</IsOSX>
+		<IsLinux Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Linux)))' == 'true'">true</IsLinux>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(IsWindows)'=='true'">
+		<DefineConstants>WINDOWS</DefineConstants>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(IsOSX)'=='true'">
+		<DefineConstants>OSX</DefineConstants>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(IsLinux)'=='true'">
+		<DefineConstants>LINUX</DefineConstants>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -49,9 +65,10 @@
 		auto-hooked F12 and threw TypeLoadException on Chrome.TitleBar (removed in 12.0). Dropped.-->
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
-		<!--fork build 2.2.0 (local feed nuget-local/): includes IsTapHeadSlide-->
-		<PackageReference Include="Lingfeng-bbben.MajSimai" Version="2.2.0" />
+		<!--fork build 2.2.2 (local feed nuget-local/): includes IsTapHeadSlide+MemoryPackable-->
+		<PackageReference Include="Lingfeng-bbben.MajSimai" Version="2.2.2" />
 		<PackageReference Include="ManagedBass" Version="4.0.2" />
+		<PackageReference Include="MemoryPack" Version="1.21.4" />
 		<PackageReference Include="MessageBox.Avalonia" Version="12.0.0" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="Semver" Version="3.0.0" />

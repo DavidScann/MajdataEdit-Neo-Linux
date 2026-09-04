@@ -1,61 +1,35 @@
 using Avalonia;
 using Avalonia.Threading;
-using AvaloniaEdit;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using MajdataEdit_Neo.Assets.Langs;
 using MajdataEdit_Neo.Base;
 using MajdataEdit_Neo.Models;
 using MajdataEdit_Neo.Types;
 using MajdataEdit_Neo.Types.MajSetting;
 using MajdataEdit_Neo.Types.MajWs;
+using MajdataEdit_Neo.Utils;
 using MajSimai;
+using MsBox.Avalonia.Enums;
 using System;
-using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Types;
+using System.Timers;
 
-namespace MajdataEdit_Neo.ViewModels.SubModels;
+namespace MajdataEdit_Neo.ViewModels;
 
-public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
+/// <summary>
+/// 播放器连接、播放控制、光标跟随
+/// </summary>
+public partial class MainWindowViewModel
 {
-    private readonly IReadOnlyDocument _doc;
-    private readonly Func<string> _getMaidataDir;
-
-    private readonly MemoryMappedFile mmfAudioTime = null!;
-    private readonly MemoryMappedViewAccessor mmvAudioTime = null!;
-    public PlaybackModel(IReadOnlyDocument doc, Func<string> getMaidataDir)
-    {
-        _doc = doc;
-        _getMaidataDir = getMaidataDir;
-        _playerConnection.OnPlayStarted += OnPlayStarted;
-        _playerConnection.OnPlayStopped += OnPlayStopped;
-        _playerConnection.OnLoadRequired += OnLoadRequired;
-        _playerConnection.OnStopRequired += OnStopRequired;
-        _playerConnection.OnDisconnected += OnDisconnected;
-        _playerConnection.OnViewStateChanged += OnViewStateChanged;
-
-        Directory.CreateDirectory(MajEnv.MajdataViewPersistentDataPath);
-        var mmfAudioTimeFileStream = new FileStream(
-            MajEnv.MajdataViewTimeFile,
-            FileMode.OpenOrCreate,
-            FileAccess.ReadWrite,
-            FileShare.ReadWrite
-        );
-        if (mmfAudioTimeFileStream.Length < sizeof(float))
-            mmfAudioTimeFileStream.SetLength(sizeof(float));
-        mmfAudioTime = MemoryMappedFile.CreateFromFile(
-            mmfAudioTimeFileStream,
-            null,
-            sizeof(float),
-            MemoryMappedFileAccess.ReadWrite,
-            HandleInheritability.None,
-            false
-        );
-        mmvAudioTime = mmfAudioTime.CreateViewAccessor(0, sizeof(float), MemoryMappedFileAccess.Read);
-    }
+    private MemoryMappedFile mmfAudioTime = null!;
+    private MemoryMappedViewAccessor mmvAudioTime = null!;
 
     [ObservableProperty]
     private float _playbackSpeed = 1f;
@@ -97,6 +71,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
     internal bool _isBackToStartOnPlayStop = false;
     internal bool _isStopping = false;
     internal bool _isLastPlayIncludeOp = false;
+    private bool _updateDirty; // 播放中收到的文本变更标记，停播/播放前补发
     private readonly Lock _playbackTrackingLock = new();
     private CancellationTokenSource? _playbackTrackingCts;
     private Task _playbackTrackingTask = Task.CompletedTask;
@@ -108,6 +83,38 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
     public event Action<Point>? RequestSeekToDocPos;
 
+    //------initialization
+
+    private void InitializePlayback()
+    {
+        _playerConnection.OnPlayStarted += OnPlayStarted;
+        _playerConnection.OnPlayStopped += OnPlayStopped;
+        _playerConnection.OnLoadRequired += OnLoadRequired;
+        _playerConnection.OnStopRequired += OnStopRequired;
+        _playerConnection.OnDisconnected += OnDisconnected;
+        _playerConnection.OnViewStateChanged += OnViewStateChanged;
+
+        Directory.CreateDirectory(MajEnv.MajdataViewPersistentDataPath);
+        var mmfAudioTimeFileStream = new FileStream(
+            MajEnv.MmfAudioTimePath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.ReadWrite
+        );
+        if (mmfAudioTimeFileStream.Length < sizeof(float))
+            mmfAudioTimeFileStream.SetLength(sizeof(float));
+        mmfAudioTime = MemoryMappedFile.CreateFromFile(
+            mmfAudioTimeFileStream,
+            null,
+            sizeof(float),
+            MemoryMappedFileAccess.ReadWrite,
+            HandleInheritability.None,
+            false
+        );
+        mmvAudioTime = mmfAudioTime.CreateViewAccessor();
+    }
+
+    //------derived properties
 
     public bool IsConnected => _playerConnection.IsConnected;
 
@@ -123,16 +130,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    public record PlayContext(
-        string Title,
-        string Artist,
-        float Offset,
-        string Designer,
-        string Level,
-        string Fumen,
-        IList<SimaiCommand> Commands,
-        int SelectedDifficulty
-    );
+    //------player connection
 
     public async Task<bool> ConnectToPlayerAsync()
     {
@@ -159,6 +157,8 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
+    //------playback control
+
     public void SlideZoomLevel(float delta)
     {
         var level = TrackZoomLevel + delta;
@@ -173,13 +173,14 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         var time = TrackTime - delta * 0.2 * TrackZoomLevel;
         if (time < 0) time = 0;
         else if (time > songTrackInfo.Length) time = songTrackInfo.Length;
-        if (_playerConnection.ViewSummary.State is ViewStatus.Playing or ViewStatus.Paused)
+        if (_playerConnection.State is ViewStatus.Playing)
         {
-            Stop(false);
+            Pause();
         }
         TrackTime = time;
-        if (chartData is null) return new Point();
+        mmvAudioTime.Write(0, (float)time);
 
+        if (chartData is null) return new Point();
         var timings = chartData.CommaTimings;
         if (timings.Length == 0) return new Point();
         var chartTime = time - offset;
@@ -194,15 +195,18 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         if (index < 0) index = 0;
         var nearestNote = timings[index];
 
-        var markedOffset = _doc.MapFlatOffsetToMarked(nearestNote.RawTextPosition);
-        var (line, column) = _doc.GetMarkedLineColumn(markedOffset);
+        var markedOffset = MapFlatOffsetToMarked(nearestNote.RawTextPosition);
+        var (line, column) = GetMarkedLineColumn(markedOffset);
         return new Point(column, line - 1);
     }
 
+    [RelayCommand]
     public void IncreasePlaybackSpeed()
     {
         PlaybackSpeed += 0.1f;
     }
+
+    [RelayCommand]
     public void DecreasePlaybackSpeed()
     {
         var speed = PlaybackSpeed - 0.1f;
@@ -214,12 +218,9 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
     {
         CaretLine = line;
 
-        var chartData = _doc.CurrentChartData;
-        var flatPosition = _doc.MapMarkedOffsetToFlat(rawPosition);
+        var chartData = CurrentChartData;
+        var flatPosition = MapMarkedOffsetToFlat(rawPosition);
 
-        // The caret represents the text caret's position in the chart: on a note's
-        // segment it highlights that note; right after a comma it highlights the
-        // next segment's position (where the next note will be typed).
         var timings = chartData.CommaTimings;
         var nearestTiming = timings.Length > 0 ? timings[0] : default;
         foreach (var timing in timings)
@@ -232,18 +233,21 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         }
         CaretTime = nearestTiming?.Timing ?? 0;
 
-        var notes = chartData.NoteTimings;
+        var noteTs = chartData.NoteTimings;
         var currentCombo = 0;
-        foreach (var note in notes)
+        foreach (var noteT in noteTs)
         {
-            if (note.RawTextPosition >= flatPosition) break;
-            currentCombo += note.Notes.Length;
+            if (noteT.RawTextPosition >= flatPosition) break;
+            foreach (var note in noteT.Notes)
+                if (note.Type is SimaiNoteType.Slide && !note.IsSlideNoHead) currentCombo += 2;
+                else currentCombo++;
         }
         CurrentCombo = currentCombo;
 
         if (setTrackTime)
         {
-            TrackTime = CaretTime + _doc.Offset;
+            TrackTime = CaretTime + Offset;
+            mmvAudioTime.Write(0, (float)TrackTime);
         }
     }
 
@@ -268,6 +272,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
                 return;
             }
             await _playerConnection.LoadAsync(trackPath, bgPath, pvPath);
+            await _playerConnection.SettingAsync(Settings.ViewSetting, Settings.VolumeSetting);
         }
         catch (Exception ex)
         {
@@ -275,32 +280,136 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    public async Task PlayPause(PlayContext ctx, MajSetting settings)
+    public async Task PushUpdateAsync(bool force = false)
+    {
+        var simai = CurrentSimaiFile;
+        if (simai is null || !_playerConnection.IsConnected)
+            return;
+
+        if (!force && _playerConnection.State is ViewStatus.Playing or ViewStatus.Paused)
+        {
+            _updateDirty = true;
+            return;
+        }
+
+        _updateDirty = false;
+        await _playerConnection.UpdateAsync(simai, CurrentChartData, SelectedDifficulty);
+    }
+
+    //------commands
+
+    [RelayCommand]
+    public void PlayRecord()
+    {
+        if (CurrentSimaiFile == null) return;
+        _ = PlayRecord(Settings, MaidataDir);
+    }
+
+    [RelayCommand]
+    public void PlayRecordFromStart()
+    {
+        if (CurrentSimaiFile == null) return;
+        _ = PlayRecord(Settings, MaidataDir, fromStart: true);
+    }
+
+    public async Task PlayRecord(MajSetting settings, string maidataDir, bool fromStart = false)
+    {
+        // Video export on Linux pipes frames to an external ffmpeg binary.
+        if (OperatingSystem.IsLinux() && !await MajdataEdit_Neo.Utils.FFmpegChecker.EnsureFFmpeg())
+        {
+            return;
+        }
+
+        if (!await CheckPlayerConnectionAndReconnect(true))
+        {
+            return;
+        }
+
+        _playStartTime = fromStart ? 0d : TrackTime;
+        if (_updateDirty) await PushUpdateAsync(force: true);
+        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
+        await _playerConnection.PlayAsync(PlaybackMode.Record, _playStartTime, PlaybackSpeed, maidataDir);
+        _isLastPlayIncludeOp = false;
+    }
+
+    [RelayCommand]
+    public void PlayIncludeOp()
+    {
+        if (CurrentSimaiFile == null) return;
+        _ = PlayIncludeOp(Settings);
+    }
+
+    public async Task PlayIncludeOp(MajSetting settings)
+    {
+        if (!await CheckPlayerConnectionAndReconnect(true))
+        {
+            return;
+        }
+        _playStartTime = TrackTime;
+        if (_updateDirty) await PushUpdateAsync(force: true);
+        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
+        await _playerConnection.PlayAsync(PlaybackMode.IncludeOp, _playStartTime, PlaybackSpeed);
+        _isLastPlayIncludeOp = true;
+    }
+
+    [RelayCommand]
+    public void PlayStop()
+    {
+        if (CurrentSimaiFile == null) return;
+        _ = PlayStop(Settings);
+    }
+
+    public async Task PlayStop(MajSetting settings)
+    {
+        if (!await CheckPlayerConnectionAndReconnect(true))
+        {
+            TrackTime = _playStartTime;
+            return;
+        }
+
+        switch (_playerConnection.State)
+        {
+            case ViewStatus.Playing:
+                _isBackToStartOnPlayStop = true;
+                await _playerConnection.StopAsync();
+                return;
+        }
+        _playStartTime = TrackTime;
+        if (_updateDirty) await PushUpdateAsync(force: true);
+        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
+        await _playerConnection.PlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed);
+        _isLastPlayIncludeOp = false;
+    }
+
+    [RelayCommand]
+    public void PlayPause()
+    {
+        if (CurrentSimaiFile == null) return;
+        _ = PlayPause(Settings);
+    }
+
+    public async Task PlayPause(MajSetting settings)
     {
         if (!await CheckPlayerConnectionAndReconnect(true))
         {
             return;
         }
 
-        switch (_playerConnection.ViewSummary.State)
+        switch (_playerConnection.State)
         {
             case ViewStatus.Playing:
                 await _playerConnection.PauseAsync();
                 return;
-            case ViewStatus.Paused:
-                await _playerConnection.ResumeAsync();
-                _playStartTime = TrackTime;
-                _isLastPlayIncludeOp = false;
-                return;
         }
         _playStartTime = TrackTime;
+        if (_updateDirty) await PushUpdateAsync(force: true);
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
-        await _playerConnection.ParseAndPlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed,
-            ctx.Title, ctx.Artist, ctx.Offset,
-            ctx.Designer, ctx.Level, ctx.Fumen,
-            ctx.Commands, ctx.SelectedDifficulty);
+        await _playerConnection.PlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed);
         _isLastPlayIncludeOp = false;
     }
+
+    [RelayCommand]
+    public void Stop() => Stop(true);
 
     public async void Stop(bool toStart = true)
     {
@@ -334,72 +443,24 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    public async Task PlayStop(PlayContext ctx, MajSetting settings)
+    public async void Pause()
     {
         if (!await CheckPlayerConnectionAndReconnect(true))
         {
-            TrackTime = _playStartTime;
             return;
         }
 
-        switch (_playerConnection.ViewSummary.State)
+        switch (_playerConnection.State)
         {
             case ViewStatus.Playing:
-                _isBackToStartOnPlayStop = true;
-                await _playerConnection.StopAsync();
+                await _playerConnection.PauseAsync();
                 return;
             case ViewStatus.Paused:
-                await _playerConnection.ResumeAsync();
-                _isLastPlayIncludeOp = false;
-                _playStartTime = TrackTime;
                 return;
         }
-        _playStartTime = TrackTime;
-        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
-        await _playerConnection.ParseAndPlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed,
-            ctx.Title, ctx.Artist, ctx.Offset,
-            ctx.Designer, ctx.Level, ctx.Fumen,
-            ctx.Commands, ctx.SelectedDifficulty);
-        _isLastPlayIncludeOp = false;
     }
 
-    public async Task PlayIncludeOp(PlayContext ctx, MajSetting settings)
-    {
-        if (!await CheckPlayerConnectionAndReconnect(true))
-        {
-            return;
-        }
-        _playStartTime = TrackTime;
-        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
-        await _playerConnection.ParseAndPlayAsync(PlaybackMode.IncludeOp, _playStartTime, PlaybackSpeed,
-            ctx.Title, ctx.Artist, ctx.Offset,
-            ctx.Designer, ctx.Level, ctx.Fumen,
-            ctx.Commands, ctx.SelectedDifficulty);
-        _isLastPlayIncludeOp = true;
-    }
-
-    public async Task PlayRecord(PlayContext ctx, MajSetting settings, string maidataDir, bool fromStart = false)
-    {
-        // Video export on Linux pipes frames to an external ffmpeg binary.
-        if (OperatingSystem.IsLinux() && !await MajdataEdit_Neo.Utils.FFmpegChecker.EnsureFFmpeg())
-        {
-            return;
-        }
-
-        if (!await CheckPlayerConnectionAndReconnect(true))
-        {
-            return;
-        }
-
-        _playStartTime = fromStart ? 0d : TrackTime;
-        await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
-        await _playerConnection.ParseAndPlayAsync(PlaybackMode.Record, _playStartTime, PlaybackSpeed,
-            ctx.Title, ctx.Artist, ctx.Offset,
-            ctx.Designer, ctx.Level, ctx.Fumen,
-            ctx.Commands, ctx.SelectedDifficulty, maidataDir);
-        _isLastPlayIncludeOp = false;
-    }
-
+    //------player events
 
     private async void OnPlayStarted(object sender, MajWsResponseType e)
     {
@@ -425,6 +486,9 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
             trackingTask = TrackPlaybackAsync(cancellationToken);
             _playbackTrackingTask = trackingTask;
         }
+
+        WeakReferenceMessenger.Default.Send(new FocusEditorMsg());
+        MajEnv.ActivateProcessWindow(Process.GetProcessesByName("MajdataViewX").FirstOrDefault());
 
         try
         {
@@ -455,11 +519,14 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
             CurrentViewState = ViewStatus.Idle;
             if (_isBackToStartOnPlayStop) TrackTime = _playStartTime;
         });
+
+        // 播放中堆积的文本变更：停播后补发最新一份
+        if (_updateDirty) await PushUpdateAsync(force: true);
     }
 
     private async void OnLoadRequired(object? sender, EventArgs e)
     {
-        await EditorLoad(_getMaidataDir());
+        await EditorLoad(MaidataDir);
     }
 
     private void OnStopRequired(object? sender, EventArgs e)
@@ -478,9 +545,11 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         Dispatcher.UIThread.Post(() => CurrentViewState = e);
     }
 
+    //------playback tracking
+
     private async Task TrackPlaybackAsync(CancellationToken cancellationToken)
     {
-        while (_playerConnection.ViewSummary.State == ViewStatus.Playing &&
+        while (_playerConnection.State == ViewStatus.Playing &&
                _playerConnection.IsConnected)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -506,12 +575,12 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
     private Point? GetFollowCursorPoint(double trackTime)
     {
-        var chart = _doc.CurrentChartData;
+        var chart = CurrentChartData;
         var timings = chart.CommaTimings;
         if (timings.Length == 0)
             return null;
 
-        var chartTime = trackTime - _doc.Offset;
+        var chartTime = trackTime - Offset;
         if (!ReferenceEquals(chart, _followChart) ||
             chartTime < _lastFollowChartTime ||
             chartTime - _lastFollowChartTime > 0.5 ||
@@ -538,8 +607,8 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
 
         _lastReportedFollowTimingIndex = _followTimingIndex;
         var timing = timings[_followTimingIndex];
-        var markedOffset = _doc.MapFlatOffsetToMarked(timing.RawTextPosition);
-        var (line, column) = _doc.GetMarkedLineColumn(markedOffset);
+        var markedOffset = MapFlatOffsetToMarked(timing.RawTextPosition);
+        var (line, column) = GetMarkedLineColumn(markedOffset);
         return new Point(column, line - 1);
     }
 
@@ -585,7 +654,7 @@ public partial class PlaybackModel : ViewModelBase, IAsyncDisposable
         return result;
     }
 
-    public async ValueTask DisposeAsync()
+    private async ValueTask DisposePlaybackAsync()
     {
         if (_disposed)
             return;
