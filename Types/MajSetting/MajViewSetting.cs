@@ -85,6 +85,11 @@ public partial class MajViewSetting
     public AutoPlayMode AutoMode { get; set; } = AutoPlayMode.Enable;
 
 
+    [Display(Name = nameof(Langs.Set_AbsolutePerfect))]
+    [SettingControl(SettingControlType.Toggle)]
+    public bool AbsolutePerfect { get; set; } = true;
+
+
     [Display(Name = nameof(Langs.Set_ShowHand))]
     [SettingControl(SettingControlType.Toggle)]
     public bool ShowHand { get; set; } = false;
@@ -151,10 +156,6 @@ public partial class MajViewSetting
     [Display(Name = nameof(Langs.Set_MineAutoSlide))]
     [SettingControl(SettingControlType.Toggle)]
     public bool MineAutoSlide { get; set; } = true;
-
-    [Display(Name = nameof(Langs.Set_AbsolutePerfect))]
-    [SettingControl(SettingControlType.Toggle)]
-    public bool AbsolutePerfect { get; set; } = true;
 }
 
 public enum BgInfoDisplay
