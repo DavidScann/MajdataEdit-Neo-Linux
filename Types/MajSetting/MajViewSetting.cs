@@ -151,6 +151,10 @@ public partial class MajViewSetting
     [Display(Name = nameof(Langs.Set_MineAutoSlide))]
     [SettingControl(SettingControlType.Toggle)]
     public bool MineAutoSlide { get; set; } = true;
+
+    [Display(Name = nameof(Langs.Set_AbsolutePerfect))]
+    [SettingControl(SettingControlType.Toggle)]
+    public bool AbsolutePerfect { get; set; } = true;
 }
 
 public enum BgInfoDisplay

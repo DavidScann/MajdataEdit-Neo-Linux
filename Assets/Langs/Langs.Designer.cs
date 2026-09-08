@@ -865,6 +865,15 @@ namespace MajdataEdit_Neo.Assets.Langs {
         }
         
         /// <summary>
+        ///   查找类似 Absolute Perfect (Exact DJAuto) 的本地化字符串。
+        /// </summary>
+        internal static string Set_AbsolutePerfect {
+            get {
+                return ResourceManager.GetString("Set_AbsolutePerfect", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Output FPS 的本地化字符串。
         /// </summary>
         internal static string Set_OutputFps {

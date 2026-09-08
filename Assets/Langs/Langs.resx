@@ -468,6 +468,9 @@ Do you want to download the latest update of Majdata?</value>
   <data name="Set_MineAutoSlide" xml:space="preserve">
     <value>Mine Slide Autoplay</value>
   </data>
+  <data name="Set_AbsolutePerfect" xml:space="preserve">
+    <value>Absolute Perfect (Exact DJAuto)</value>
+  </data>
   <data name="Set_BackgroundOutsideDim" xml:space="preserve">
     <value>Outside Background Dim</value>
   </data>
