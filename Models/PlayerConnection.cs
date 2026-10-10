@@ -19,7 +19,9 @@ namespace MajdataEdit_Neo.Models;
 
 internal class PlayerConnection : IDisposable, IAsyncDisposable
 {
-    public bool IsConnected => _client?.IsAlive ?? false;
+    // ReadyState, not IsAlive: IsAlive sends a ping synchronously and can block
+    // up to WaitTime (15s) when the peer is dead — including from UI bindings.
+    public bool IsConnected => _client?.ReadyState == WebSocketState.Open;
 
     public ViewSummary ViewSummary
     {
