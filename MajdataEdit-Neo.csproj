@@ -63,7 +63,7 @@
 		<PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
 		<!--Avalonia 12.0 no longer ships an Avalonia.Diagnostics package; the legacy 11.3.x Diagnostics
 		auto-hooked F12 and threw TypeLoadException on Chrome.TitleBar (removed in 12.0). Dropped.-->
-		<PackageReference Include="Cimai" Version="0.1.6" />
+		<PackageReference Include="Cimai" Version="0.1.7" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
 		<PackageReference Include="ManagedBass" Version="4.0.2" />
