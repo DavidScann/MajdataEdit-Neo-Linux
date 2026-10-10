@@ -92,6 +92,8 @@
 					<MenuItem Name="NewChartFromVideoMenuItem" Header="{local:I18N Gui_NewChartFromVideo}" Command="{Binding NewChartFromVideoCommand}"/>
 				</MenuItem>
 				<MenuItem Header="{local:I18N Gui_About}">
+					<MenuItem Header="{local:I18N Gui_ShortcutOverview}" Command="{Binding OpenShortcutWindowCommand}"/>
+					<Separator/>
 					<MenuItem Header="Discord" Command="{Binding AboutButtonClickedCommand}" CommandParameter="0"/>
 					<MenuItem Header="QQ" Command="{Binding AboutButtonClickedCommand}" CommandParameter="1"/>
 					<Separator/>
@@ -190,7 +192,7 @@
 			<controls:SimaiVisualizerControl Name="SimaiVisual"
 											 Height="100" Grid.Row="4" Grid.ColumnSpan="4"
 											 Time="{Binding TrackTime}" TrackIf="{Binding SongTrackInfo}"
-											 ZoomLevel="{Binding TrackZoomLevel}" SimaiChart="{Binding CurrentChartData}"
+											 ZoomLevel="{Binding TrackZoomLevel}" Chart="{Binding CurrentChart}"
 											 Offset="{Binding Offset}" CaretTime="{Binding CaretTime}"
 											 SelectionRange="{Binding SelectionRange}"
 											 IsAnimated ="{Binding IsAnimated}" Signatures="{Binding Signatures}"/>
@@ -263,6 +265,7 @@
 
 	</Panel>
 </Window>
+
 
 
 

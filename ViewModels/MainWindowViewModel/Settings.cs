@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MajdataEdit_Neo.Types.MajSetting;
 using Newtonsoft.Json;
 using System;
@@ -18,7 +19,7 @@ namespace MajdataEdit_Neo.ViewModels;
 public partial class MainWindowViewModel
 {
     //reload setting required
-    [ObservableProperty] public partial MajSetting Settings { get; set; }
+    [ObservableProperty] public partial MajSetting Settings { get; set; } = null!;
     [ObservableProperty] public partial double FontSize { get; set; }
     [ObservableProperty] public partial bool IsAnimated { get; set; }
     [ObservableProperty] public partial Bitmap BackgroundImage { get; set; }
@@ -58,6 +59,7 @@ public partial class MainWindowViewModel
     public void ReloadSettings(bool update = false)
     {
         I18N.Ins.Culture = new CultureInfo(Settings.EditSetting.Language);
+        Settings.EditSetting.FontSize = Math.Clamp(Settings.EditSetting.FontSize, 1f, 100f);
         FontSize = Settings.EditSetting.FontSize;
         IsAnimated = Settings.EditSetting.WaveAnimated;
         var bgPath = GetPath(Settings.EditSetting.BackgroundImagePath);
@@ -76,7 +78,23 @@ public partial class MainWindowViewModel
 
         _ = _playerConnection.SettingAsync(Settings.ViewSetting, Settings.VolumeSetting);
         if (update)
-            _ = _playerConnection.UpdateAsync(CurrentSimaiFile!, CurrentChartData, SelectedDifficulty);
+        {
+            var file = CurrentMaidata!;
+            var chartText = file.Fumens[SelectedDifficulty] ?? string.Empty;
+            _ = _playerConnection.UpdateAsync(file, SelectedDifficulty, chartText,
+                file.Levels[SelectedDifficulty] ?? "", file.Designers[SelectedDifficulty] ?? "");
+        }
+    }
+
+    [RelayCommand]
+    public void ChangeFontSize(int delta)
+    {
+        var fontSize = Math.Clamp(Settings.EditSetting.FontSize + delta, 1f, 100f);
+        if (fontSize == Settings.EditSetting.FontSize) return;
+
+        Settings.EditSetting.FontSize = fontSize;
+        FontSize = fontSize;
+        SaveSettings();
     }
 
     public void SetWindowLastState(Window window)

@@ -1,22 +1,21 @@
+using Cimai;
 using MajdataEdit_Neo.Models.SimaiAnalyzer;
-using MajSimai;
 using System;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace MajdataEdit_Neo.Tests;
 
 public class CaretMappingTests
 {
     [Fact]
-    public async Task ReverseMap_FlatTiming_MapsToMarkedNote()
+    public void ReverseMap_FlatTiming_MapsToMarkedNote()
     {
         const string marked = "(120){4} 1,2,3,4,\n{1};\n{8} 1,2,3,4,5,6,7,8,\n.\n{4} 1,2,3,4,\nE\n";
         var result = SimaiFlattener.Flatten(marked);
         var flat = result.Flattened;
 
-        var chart = await SimaiParser.ParseChartAsync(string.Empty, string.Empty, flat);
+        using var chart = SimaiChart.Parse(flat);
+        Assert.False(chart.IsDisposed);
 
         // Find the flat timing for the first note after the hole (the trailing {4} 1)
         // The flat text is "(120){4} 1,2,3,4,\n{8} ...\n{4} 1,2,3,4,\nE\n",

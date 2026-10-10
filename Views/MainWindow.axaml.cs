@@ -107,6 +107,8 @@ public partial class MainWindow : Window
         textEditor.TextArea.TextEntered += TextEditor_TextArea_TextEntered;
         textEditor.TextArea.Caret.PositionChanged += Caret_PositionChanged;
         textEditor.TextArea.SelectionChanged += TextEditor_SelectionChanged;
+        textEditor.TextArea.LostFocus += (_, _) =>
+            Dispatcher.UIThread.Post(() => textEditor.TextArea.Caret.Show());
         textEditor.TextArea.AddHandler(InputElement.KeyDownEvent, TextEditor_PreviewKeyDown, RoutingStrategies.Tunnel);
         textEditor.TextArea.AddHandler(InputElement.PointerPressedEvent, TextEditor_PreviewPointerPressed, RoutingStrategies.Tunnel);
         textEditor.Options.HighlightCurrentLine = true;
@@ -152,36 +154,28 @@ public partial class MainWindow : Window
 
     private void ConfigureKeyBindings()
     {
-        const KeyModifiers ctrl = KeyModifiers.Control;
-        const KeyModifiers ctrlShift = KeyModifiers.Control | KeyModifiers.Shift;
-
-        // Keep the complete shortcut layout here so changes do not get scattered
-        // between XAML, controls, and plugin-generated menu items.
-        var bindings = new (KeyGesture Gesture, Action Execute)[]
+        foreach (var shortcut in ShortcutDefinitions.All)
         {
-            (new(Key.S, ctrl), () => viewModel.SaveFileCommand.Execute(null)),
-            (new(Key.Z, ctrl), () => textEditor.Document.UndoStack.Undo()),
-            (new(Key.Y, ctrl), () => textEditor.Document.UndoStack.Redo()),
+            Action execute = shortcut.PluginIconKey is { } iconKey
+                ? new Action(() => ExecutePluginAction(iconKey))
+                : shortcut.FunctionKey switch
+                {
+                    "Gui_Save" => new Action(() => viewModel.SaveFileCommand.Execute(null)),
+                    "Shortcut_Undo" => new Action(() => textEditor.Document.UndoStack.Undo()),
+                    "Shortcut_Redo" => new Action(() => textEditor.Document.UndoStack.Redo()),
+                    "Shortcut_PlayStop" => new Action(() => viewModel.PlayStopCommand.Execute(null)),
+                    "Shortcut_PlayPause" => new Action(() => viewModel.PlayPauseCommand.Execute(null)),
+                    "Shortcut_PlayIncludeOp" => new Action(() => viewModel.PlayIncludeOpCommand.Execute(null)),
+                    "Shortcut_IncreasePlaybackSpeed" => new Action(() => viewModel.IncreasePlaybackSpeedCommand.Execute(null)),
+                    "Shortcut_DecreasePlaybackSpeed" => new Action(() => viewModel.DecreasePlaybackSpeedCommand.Execute(null)),
+                    "Shortcut_IncreaseFontSize" => new Action(() => viewModel.ChangeFontSizeCommand.Execute(1)),
+                    "Shortcut_DecreaseFontSize" => new Action(() => viewModel.ChangeFontSizeCommand.Execute(-1)),
+                    _ => throw new InvalidOperationException($"Unknown shortcut: {shortcut.FunctionKey}")
+                };
 
-            (new(Key.C, ctrlShift), () => viewModel.PlayStopCommand.Execute(null)),
-            (new(Key.X, ctrlShift), () => viewModel.PlayPauseCommand.Execute(null)),
-            (new(Key.Z, ctrlShift), () => viewModel.PlayIncludeOpCommand.Execute(null)),
-
-            (new(Key.P, ctrl), () => viewModel.IncreasePlaybackSpeedCommand.Execute(null)),
-            (new(Key.O, ctrl), () => viewModel.DecreasePlaybackSpeedCommand.Execute(null)),
-
-            (new(Key.J, ctrl), () => ExecutePluginAction("mirror_h")),
-            (new(Key.K, ctrl), () => ExecutePluginAction("mirror_v")),
-            (new(Key.L, ctrl), () => ExecutePluginAction("mirror_180")),
-            (new(Key.OemSemicolon, ctrl), () => ExecutePluginAction("rotate_r")),
-            (new(Key.OemQuotes, ctrl), () => ExecutePluginAction("rotate_l"))
-        };
-
-        foreach (var (gesture, execute) in bindings)
-        {
             KeyBindings.Add(new KeyBinding
             {
-                Gesture = gesture,
+                Gesture = shortcut.Gesture,
                 Command = new RelayCommand(execute)
             });
         }
@@ -317,13 +311,13 @@ public partial class MainWindow : Window
 
     private void MainWindow_KeyDown(object? sender, KeyEventArgs e)
     {
+        _pressedKeys.Add(e.Key);
+
         if (e.Key == Key.Escape && viewModel.CancelCurrentFFmpeg())
         {
             e.Handled = true;
             return;
         }
-
-        _pressedKeys.Add(e.Key);
     }
 
     private void Caret_PositionChanged(object? sender, EventArgs e)
@@ -345,11 +339,11 @@ public partial class MainWindow : Window
         var point = e.GetCurrentPoint(sender as SimaiVisualizerControl);
         var x = point.Position.X;
         viewModel.IsPointerPressedSimaiVisual = point.Properties.IsLeftButtonPressed;
-        if (lastX is null) lastX = x;
+        lastX ??= x;
         var delta = x - lastX;
         if (point.Properties.IsLeftButtonPressed)
         {
-            var docseek = viewModel.SlideTrackTime((float)delta * 10f / Width, viewModel.SongTrackInfo, viewModel.CurrentChartData, viewModel.CurrentSimaiFile?.Offset ?? 0);
+            var docseek = viewModel.SlideTrackTime((float)delta * 10f / Width, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, viewModel.CurrentMaidata?.Offset ?? 0);
             SeekToDocPos(docseek, textEditor);
         }
         lastX = x;
@@ -393,7 +387,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            var docseek = viewModel.SlideTrackTime(e.Delta.Y, viewModel.SongTrackInfo, viewModel.CurrentChartData, (viewModel.CurrentSimaiFile?.Offset ?? 0));
+            var docseek = viewModel.SlideTrackTime(e.Delta.Y, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, (viewModel.CurrentMaidata?.Offset ?? 0));
             SeekToDocPos(docseek, textEditor);
         }
     }
@@ -546,31 +540,29 @@ public partial class MainWindow : Window
             UpdateCaretPosition(seek, false);
             _isTextChangedBeforeCaretMoving = false;
 
-            var fumen = viewModel
-                .CurrentChartMetadata[viewModel.SelectedDifficulty]
-                .Fumen;
+            var fumen = viewModel.CurrentMaidata!.Fumens[viewModel.SelectedDifficulty];
             var diags = await Task.Run(() => SimaiChecker.Check(fumen));
 
             viewModel.SimaiDiagnostics = diags;
             markerService.UpdateDiags(diags);
 
             var signatures = new List<(double, int, int)>();
-            var timingList = viewModel.CurrentChartData.CommaTimings;
+            var timingList = viewModel.CurrentMaidata!.GetChart(viewModel.SelectedDifficulty).Timings;
             if (timingList.Length > 0)
             {
                 var firstTiming = timingList[0];
-                var lastNum = firstTiming.SignatureNumerator;
-                var lastDeno = firstTiming.SignatureDenominator;
-                signatures.Add((firstTiming.Timing, lastNum, lastDeno));
+                var lastNum = firstTiming.SignNum;
+                var lastDeno = firstTiming.SignDen;
+                signatures.Add((firstTiming.Time, lastNum, lastDeno));
 
                 for (var i = 1; i < timingList.Length; i++)
                 {
                     var timing = timingList[i];
-                    if (timing.SignatureNumerator != lastNum || timing.SignatureDenominator != lastDeno)
+                    if (timing.SignNum != lastNum || timing.SignDen != lastDeno)
                     {
-                        signatures.Add((timing.Timing, timing.SignatureNumerator, timing.SignatureDenominator));
-                        lastNum = timing.SignatureNumerator;
-                        lastDeno = timing.SignatureDenominator;
+                        signatures.Add((timing.Time, timing.SignNum, timing.SignDen));
+                        lastNum = timing.SignNum;
+                        lastDeno = timing.SignDen;
                     }
                 }
             }
@@ -645,6 +637,7 @@ public partial class MainWindow : Window
             textEditor.SearchPanel.Open();
         }
     }
+
 
     private void TextEditor_SelectionChanged(object? sender, EventArgs e)
     {
@@ -721,6 +714,12 @@ public partial class MainWindow : Window
         textEditor.Document.Insert(textEditor.CaretOffset, placeholders);
     }
 
+    private void SeekToDocPos(int offset, TextEditor editor)
+    {
+        editor.Select(offset, 0);
+        editor.TextArea.Caret.BringCaretToView();
+        editor.Focus();
+    }
     private void SeekToDocPos(Point position, TextEditor editor)
     {
         if (position.Y + 1 > editor.Document.LineCount) return;

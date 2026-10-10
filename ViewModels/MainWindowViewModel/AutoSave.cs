@@ -1,7 +1,8 @@
 using MajdataEdit_Neo.Base;
+using MajdataEdit_Neo.Models.SimaiAnalyzer;
 using MajdataEdit_Neo.Modules.AutoSave;
 using MajdataEdit_Neo.Modules.AutoSave.Contexts;
-using MajSimai;
+using MajdataEdit_Neo.Types;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,7 +23,7 @@ public partial class MainWindowViewModel
     AutoSaveManager _manager = null!;
     readonly Lock _syncLock = new();
 
-    SimaiFile? _pendingSimaiFile;
+    MaidataFile? _pendingSimaiFile;
     long _updateVersion;
     bool _updateWorkerRunning;
     Task _updateTask = Task.CompletedTask;
@@ -84,7 +85,7 @@ public partial class MainWindowViewModel
         }
     }
 
-    public Task OnSimaiFileChangedAsync(SimaiFile? simaiFile)
+    public Task OnSimaiFileChangedAsync(MaidataFile? simaiFile)
     {
         var startWorker = false;
         lock (_syncLock)
@@ -108,7 +109,7 @@ public partial class MainWindowViewModel
     {
         while (true)
         {
-            SimaiFile? pendingFile;
+            MaidataFile? pendingFile;
             long version;
             lock (_syncLock)
             {
@@ -125,7 +126,12 @@ public partial class MainWindowViewModel
 
             try
             {
-                var maidata = await SimaiParser.DeparseAsync(pendingFile);
+                // Autosave files are written back as maidata.txt on recovery, so they
+                // must contain plain simai: flatten the marked reservation source.
+                var flatFumens = new string[7];
+                for (var i = 0; i < 7; i++)
+                    flatFumens[i] = SimaiFlattener.Flatten(pendingFile.Fumens[i] ?? string.Empty).Flattened;
+                var maidata = MaidataFile.Deparse(pendingFile, flatFumens);
 
                 lock (_syncLock)
                 {
