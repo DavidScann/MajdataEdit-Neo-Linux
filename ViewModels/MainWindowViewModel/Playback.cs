@@ -631,7 +631,11 @@ public partial class MainWindowViewModel
         if (timings.Length == 0)
             return null;
 
-        var timing = timings[FindTimingIndexAtOrBefore(timings, trackTime - Offset)];
+        var index = FindTimingIndexAtOrBefore(timings, trackTime - Offset);
+        if (index < 0)
+            return null; // before the first note (lead-in / song-detail intro)
+
+        var timing = timings[index];
         var markedOffset = MapFlatOffsetToMarked((int)timing.FumenPos);
         var (line, column) = GetMarkedLineColumn(markedOffset);
         return new Point(column, line - 1);
