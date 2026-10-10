@@ -71,6 +71,10 @@ public partial class MainWindowViewModel
     internal bool _isBackToStartOnPlayStop = false;
     internal bool _isStopping = false;
     internal bool _isLastPlayIncludeOp = false;
+
+    private enum ScrubViewMode { None, Default, Preview }
+    private ScrubViewMode _scrubViewMode;
+
     private bool _updateDirty; // 播放中收到的文本变更标记，停播/播放前补发
     private readonly Lock _playbackTrackingLock = new();
     private CancellationTokenSource? _playbackTrackingCts;
@@ -164,18 +168,32 @@ public partial class MainWindowViewModel
     }
 
     /// <returns>原始字节偏移数</returns>
-    public int SlideTrackTime(double delta, TrackInfo? songTrackInfo, ReadOnlySpan<SimaiTiming> timings, float offset)
+    /// <param name="preview">True while the Alt preview modifier is held: the
+    /// View restores the chart view and follows the scrub position. Otherwise
+    /// the player stops and the View returns to its default view.</param>
+    public int SlideTrackTime(double delta, TrackInfo? songTrackInfo, ReadOnlySpan<SimaiTiming> timings, float offset, bool preview = false)
     {
         if (songTrackInfo is null) return 0;
         var time = TrackTime - delta * 0.2 * TrackZoomLevel;
         if (time < 0) time = 0;
         else if (time > songTrackInfo.Length) time = songTrackInfo.Length;
-        if (_playerConnection.State is ViewStatus.Playing)
-        {
-            Pause();
-        }
         TrackTime = time;
-        mmvAudioTime.Write(0, (float)time);
+
+        // Alt gates the scrub preview. Without it the player stops and the
+        // View unloads to its default view (no notes, default background, no
+        // dark overlay); with it the chart view is restored and the shared
+        // clock follows the scrub position.
+        var desiredMode = preview ? ScrubViewMode.Preview : ScrubViewMode.Default;
+        if (_scrubViewMode != desiredMode)
+        {
+            _scrubViewMode = desiredMode;
+            if (preview)
+                _ = EnterScrubPreviewAsync(time);
+            else
+                Stop(false);
+        }
+        if (desiredMode is ScrubViewMode.Preview)
+            mmvAudioTime.Write(0, (float)time);
 
         if (timings.Length == 0) return 0;
         var chartTime = time - offset;
@@ -193,6 +211,31 @@ public partial class MainWindowViewModel
         // The editor document holds the marked source; timings refer to the
         // flattened text, so translate before seeking.
         return MapFlatOffsetToMarked((int)nearestNote.FumenPos);
+    }
+
+    /// <summary>
+    /// Restore the chart view for an Alt scrub and park the player in Preview
+    /// (paused, no audio); the shared clock then drives the preview position.
+    /// </summary>
+    private async Task EnterScrubPreviewAsync(double time)
+    {
+        try
+        {
+            if (_playerConnection.State is ViewStatus.Playing or ViewStatus.Paused)
+            {
+                // Preview is only accepted from a stopped/loaded player.
+                _isBackToStartOnPlayStop = false;
+                await _playerConnection.StopAsync();
+            }
+            await _playerConnection.PlayAsync(PlaybackMode.Preview, time, 1f, string.Empty);
+            // Re-assert after the player settled: while it was still playing it
+            // kept overwriting the shared clock.
+            mmvAudioTime.Write(0, (float)TrackTime);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Scrub preview failed: {ex}");
+        }
     }
 
     [RelayCommand]
@@ -326,6 +369,7 @@ public partial class MainWindowViewModel
         }
 
         _playStartTime = fromStart ? 0d : TrackTime;
+        _scrubViewMode = ScrubViewMode.None;
         if (_updateDirty) await PushUpdateAsync(force: true);
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
         await _playerConnection.PlayAsync(PlaybackMode.Record, _playStartTime, PlaybackSpeed, maidataDir);
@@ -346,6 +390,7 @@ public partial class MainWindowViewModel
             return;
         }
         _playStartTime = TrackTime;
+        _scrubViewMode = ScrubViewMode.None;
         if (_updateDirty) await PushUpdateAsync(force: true);
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
         await _playerConnection.PlayAsync(PlaybackMode.IncludeOp, _playStartTime, PlaybackSpeed);
@@ -375,6 +420,7 @@ public partial class MainWindowViewModel
                 return;
         }
         _playStartTime = TrackTime;
+        _scrubViewMode = ScrubViewMode.None;
         if (_updateDirty) await PushUpdateAsync(force: true);
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
         await _playerConnection.PlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed);
@@ -402,6 +448,7 @@ public partial class MainWindowViewModel
                 return;
         }
         _playStartTime = TrackTime;
+        _scrubViewMode = ScrubViewMode.None;
         if (_updateDirty) await PushUpdateAsync(force: true);
         await _playerConnection.SettingAsync(settings.ViewSetting, settings.VolumeSetting);
         await _playerConnection.PlayAsync(PlaybackMode.Normal, _playStartTime, PlaybackSpeed);

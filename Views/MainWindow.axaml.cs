@@ -343,7 +343,10 @@ public partial class MainWindow : Window
         var delta = x - lastX;
         if (point.Properties.IsLeftButtonPressed)
         {
-            var docseek = viewModel.SlideTrackTime((float)delta * 10f / Width, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, viewModel.CurrentMaidata?.Offset ?? 0);
+            // Alt gates the View scrub preview; without it the View returns
+            // to its default view while the editor timeline moves.
+            var preview = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            var docseek = viewModel.SlideTrackTime((float)delta * 10f / Width, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, viewModel.CurrentMaidata?.Offset ?? 0, preview);
             SeekToDocPos(docseek, textEditor);
         }
         lastX = x;
@@ -387,7 +390,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            var docseek = viewModel.SlideTrackTime(e.Delta.Y, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, (viewModel.CurrentMaidata?.Offset ?? 0));
+            // Ctrl+wheel is zoom above, so wheel preview uses Alt.
+            var preview = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            var docseek = viewModel.SlideTrackTime(e.Delta.Y, viewModel.SongTrackInfo, viewModel.CurrentMaidata.GetChart(viewModel.SelectedDifficulty).Timings, (viewModel.CurrentMaidata?.Offset ?? 0), preview);
             SeekToDocPos(docseek, textEditor);
         }
     }
