@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             : GetPath(isMac || isLinux ? "MajdataViewX" : "MajdataViewX.exe");
         if (File.Exists(viewPath) &&
             Process.GetProcessesByName("MajdataViewX").Length <= 0 &&
-            Process.GetProcessesByName("Unity").Length <= 0)
+            !IsUnityOnViewProject())
         {
             Process.Start(new ProcessStartInfo
             {
@@ -150,6 +150,36 @@ public partial class MainWindow : Window
         WeakReferenceMessenger.Default.Register<FocusEditorMsg>(this, (_, _) =>
             Dispatcher.UIThread.Post(() => { textEditor.TextArea.Focus(); })
         );
+    }
+
+    /// <summary>
+    /// Upstream skips the View launch while Unity is open (View development).
+    /// Unity's editor and its asset-import workers are all named "Unity", and
+    /// instances for unrelated projects must not block the launch - so only
+    /// suppress it when the process is working on the View project itself.
+    /// </summary>
+    private static bool IsUnityOnViewProject()
+    {
+        var unityProcesses = Process.GetProcessesByName("Unity");
+        if (unityProcesses.Length == 0)
+            return false;
+        if (!OperatingSystem.IsLinux())
+            return true; // no portable command line: keep the broad guard
+
+        foreach (var unity in unityProcesses)
+        {
+            try
+            {
+                var cmdline = File.ReadAllText($"/proc/{unity.Id}/cmdline");
+                if (cmdline.Contains("MajdataViewX", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch
+            {
+                // Process vanished or /proc unreadable: ignore it.
+            }
+        }
+        return false;
     }
 
     private void ConfigureKeyBindings()
