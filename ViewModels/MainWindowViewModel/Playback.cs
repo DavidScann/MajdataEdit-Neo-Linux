@@ -14,6 +14,7 @@ using Cimai;
 using MsBox.Avalonia.Enums;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
@@ -265,7 +266,7 @@ public partial class MainWindowViewModel
         // rawPosition is a marked-source editor offset; timings use flattened offsets.
         var flatPosition = MapMarkedOffsetToFlat(rawPosition);
 
-        CaretTime = FindCaretTime(timings, flatPosition);
+        CaretTime = FindCaretTime(timings, flatPosition, FlatFumen.AsSpan());
 
         // combo 数到 caret 之前的所有 notes
         var currentCombo = 0;
@@ -288,22 +289,115 @@ public partial class MainWindowViewModel
     /// <summary>
     /// Maps a flattened-text offset to chart time: the first timing at or
     /// after the offset. A caret past the last timing (e.g. trailing commas)
-    /// holds at the chart end instead of falling through to 0, which would
-    /// throw the ghost cursor back to the song start and off the screen.
+    /// keeps walking the parser clock forward from the last timing, so the
+    /// ghost cursor tracks live instead of falling through to 0 (which would
+    /// throw it back to the song start and off the screen).
     /// </summary>
-    internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
+    internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen)
     {
         if (timings.IsEmpty) return 0d;
-        var caretTime = timings[^1].Time;
         foreach (var t in timings)
         {
             if ((long)t.FumenPos >= flatPosition)
+                return t.Time;
+        }
+        return ExtrapolatePastLastTiming(timings[^1], flatPosition, flatFumen);
+    }
+
+    /// <summary>
+    /// Parser-clock extrapolation for offsets past the last timing: each comma
+    /// advances one slot (60/bpm*4/beats), mirroring cimai's main loop. Only
+    /// commas move the clock; durations, settings and comments are skipped.
+    /// The walk starts on the timing's own terminating comma (FumenPos points
+    /// past it), so the clock resumes exactly where the parser left it.
+    /// </summary>
+    private static double ExtrapolatePastLastTiming(in SimaiTiming last, long flatPosition, ReadOnlySpan<char> flatFumen)
+    {
+        var time = last.Time;
+        var bpm = (double)last.Bpm;
+
+        var start = (int)Math.Min((long)last.FumenPos, flatFumen.Length);
+        if (start > 0 && flatFumen[start - 1] == ',') start--;
+        var beats = LastDivisorBefore(flatFumen, start);
+
+        var end = (int)Math.Min(flatPosition, flatFumen.Length);
+        var i = start;
+        while (i < end)
+        {
+            var c = flatFumen[i];
+            switch (c)
             {
-                caretTime = t.Time;
-                break;
+                case ',':
+                    if (bpm > 0 && beats > 0)
+                        time += 60.0 / bpm * 4.0 / beats;
+                    i++;
+                    break;
+                case '(':
+                    var bpmClose = flatFumen[i..end].IndexOf(')');
+                    if (bpmClose > 1 && double.TryParse(flatFumen.Slice(i + 1, bpmClose - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && b > 0)
+                        bpm = b;
+                    i += bpmClose >= 0 ? bpmClose + 1 : 1;
+                    break;
+                case '{':
+                    var beatsClose = flatFumen[i..end].IndexOf('}');
+                    if (beatsClose > 1 && double.TryParse(flatFumen.Slice(i + 1, beatsClose - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var bt) && bt > 0)
+                        beats = bt;
+                    i += beatsClose >= 0 ? beatsClose + 1 : 1;
+                    break;
+                case '[':
+                case '<':
+                    var closeBracket = flatFumen[i..end].IndexOf(c == '[' ? ']' : '>');
+                    i += closeBracket >= 0 ? closeBracket + 1 : 1;
+                    break;
+                case '|':
+                    if (i + 1 < end && flatFumen[i + 1] == '|')
+                    {
+                        var newline = flatFumen[i..end].IndexOf('\n');
+                        i += newline >= 0 ? newline + 1 : end - i;
+                    }
+                    else i++;
+                    break;
+                default:
+                    i++;
+                    break;
             }
         }
-        return caretTime;
+        return time;
+    }
+
+    /// <summary>
+    /// The active {divisor} at an offset: the last {n} outside comments and
+    /// durations at or before it. Charts with timings always define one;
+    /// 4 is the fallback.
+    /// </summary>
+    private static double LastDivisorBefore(ReadOnlySpan<char> flatFumen, long flatPosition)
+    {
+        var beats = 4.0;
+        var scanEnd = (int)Math.Min(flatPosition, flatFumen.Length);
+        var i = 0;
+        while (i < scanEnd)
+        {
+            var c = flatFumen[i];
+            if (c == '|' && i + 1 < scanEnd && flatFumen[i + 1] == '|')
+            {
+                var newline = flatFumen[i..scanEnd].IndexOf('\n');
+                i += newline >= 0 ? newline + 1 : scanEnd - i;
+            }
+            else if (c == '[')
+            {
+                var closeBracket = flatFumen[i..scanEnd].IndexOf(']');
+                i += closeBracket >= 0 ? closeBracket + 1 : 1;
+            }
+            else if (c == '{')
+            {
+                var closeBrace = flatFumen[i..scanEnd].IndexOf('}');
+                if (closeBrace > 1 && double.TryParse(flatFumen.Slice(i + 1, closeBrace - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && b > 0)
+                    beats = b;
+                i += closeBrace >= 0 ? closeBrace + 1 : 1;
+            }
+            else i++;
+        }
+        return beats;
     }
 
     public async Task EditorLoad(string maidataDir)
