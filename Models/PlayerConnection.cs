@@ -379,14 +379,22 @@ internal class PlayerConnection : IDisposable, IAsyncDisposable
         client.OnOpen -= OnOpen;
         client.OnMessage -= OnMessage;
         client.OnError -= OnError;
-        try
+        // Close() waits up to WaitTime (15s) for the close handshake; when the
+        // peer dies mid-close that wait always times out (the receive thread's
+        // own close path bails out with "closing already in progress" and never
+        // signals it). Run it in the background so shutdown never stalls on a
+        // dead View.
+        _ = Task.Run(() =>
         {
-            client.Close();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Failed to close player connection: {ex}");
-        }
+            try
+            {
+                client.Close();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to close player connection: {ex}");
+            }
+        });
     }
 
     private void DiscardClient(WebSocket client)
