@@ -17,9 +17,12 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Timers;
+
+[assembly: InternalsVisibleTo("MajdataEdit-Neo.Tests")]
 
 namespace MajdataEdit_Neo.ViewModels;
 
@@ -262,17 +265,7 @@ public partial class MainWindowViewModel
         // rawPosition is a marked-source editor offset; timings use flattened offsets.
         var flatPosition = MapMarkedOffsetToFlat(rawPosition);
 
-        // 找第一个 FumenPos >= flatPosition 的 timing 作为 caret 时刻
-        var caretTime = 0d;
-        foreach (var t in timings)
-        {
-            if ((long)t.FumenPos >= flatPosition)
-            {
-                caretTime = t.Time;
-                break;
-            }
-        }
-        CaretTime = caretTime;
+        CaretTime = FindCaretTime(timings, flatPosition);
 
         // combo 数到 caret 之前的所有 notes
         var currentCombo = 0;
@@ -290,6 +283,27 @@ public partial class MainWindowViewModel
             TrackTime = CaretTime + Offset;
             mmvAudioTime.Write(0, (float)TrackTime);
         }
+    }
+
+    /// <summary>
+    /// Maps a flattened-text offset to chart time: the first timing at or
+    /// after the offset. A caret past the last timing (e.g. trailing commas)
+    /// holds at the chart end instead of falling through to 0, which would
+    /// throw the ghost cursor back to the song start and off the screen.
+    /// </summary>
+    internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
+    {
+        if (timings.IsEmpty) return 0d;
+        var caretTime = timings[^1].Time;
+        foreach (var t in timings)
+        {
+            if ((long)t.FumenPos >= flatPosition)
+            {
+                caretTime = t.Time;
+                break;
+            }
+        }
+        return caretTime;
     }
 
     public async Task EditorLoad(string maidataDir)
