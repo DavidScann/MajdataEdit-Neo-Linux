@@ -13,6 +13,7 @@ using MajdataEdit_Neo.Utils;
 using Cimai;
 using MsBox.Avalonia.Enums;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -266,7 +267,7 @@ public partial class MainWindowViewModel
         // rawPosition is a marked-source editor offset; timings use flattened offsets.
         var flatPosition = MapMarkedOffsetToFlat(rawPosition);
 
-        CaretTime = FindCaretTime(timings, flatPosition, FlatFumen.AsSpan());
+        CaretTime = FindCaretTime(timings, flatPosition, FlatFumen.AsSpan(), GetDivisorTable());
 
         // combo 数到 caret 之前的所有 notes
         var currentCombo = 0;
@@ -294,14 +295,92 @@ public partial class MainWindowViewModel
     /// throw it back to the song start and off the screen).
     /// </summary>
     internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen)
+        => FindCaretTime(timings, flatPosition, flatFumen, null);
+
+    internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
     {
         if (timings.IsEmpty) return 0d;
-        foreach (var t in timings)
+        var index = LowerBoundByFumenPos(timings, flatPosition);
+        if (index < timings.Length)
+            return timings[index].Time;
+        return ExtrapolatePastLastTiming(timings[^1], flatPosition, flatFumen, divisorTable);
+    }
+
+    private static int LowerBoundByFumenPos(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
+    {
+        var low = 0;
+        var high = timings.Length;
+        while (low < high)
         {
-            if ((long)t.FumenPos >= flatPosition)
-                return t.Time;
+            var middle = low + ((high - low) >> 1);
+            if ((long)timings[middle].FumenPos < flatPosition)
+                low = middle + 1;
+            else
+                high = middle;
         }
-        return ExtrapolatePastLastTiming(timings[^1], flatPosition, flatFumen);
+        return low;
+    }
+
+    /// <summary>
+    /// The active {divisor} at every offset, scanned once per flattened text.
+    /// Caret moves then look the divisor up instead of rescanning from 0.
+    /// Entries mirror <see cref="LastDivisorBefore"/>: {n} outside || comments
+    /// and [...] durations, in ascending offset order.
+    /// </summary>
+    internal static (int Offset, double Beats)[] BuildDivisorTable(ReadOnlySpan<char> flatFumen)
+    {
+        var entries = new List<(int Offset, double Beats)>();
+        var i = 0;
+        while (i < flatFumen.Length)
+        {
+            var c = flatFumen[i];
+            if (c == '|' && i + 1 < flatFumen.Length && flatFumen[i + 1] == '|')
+            {
+                var newline = flatFumen[i..].IndexOf('\n');
+                i += newline >= 0 ? newline + 1 : flatFumen.Length - i;
+            }
+            else if (c == '[')
+            {
+                var closeBracket = flatFumen[i..].IndexOf(']');
+                i += closeBracket >= 0 ? closeBracket + 1 : 1;
+            }
+            else if (c == '{')
+            {
+                var closeBrace = flatFumen[i..].IndexOf('}');
+                if (closeBrace > 1 && double.TryParse(flatFumen.Slice(i + 1, closeBrace - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && b > 0)
+                    entries.Add((i, b));
+                i += closeBrace >= 0 ? closeBrace + 1 : 1;
+            }
+            else i++;
+        }
+        return [.. entries];
+    }
+
+    /// <summary>Cached divisor table for the current flattened text. FlatFumen
+    /// strings are replaced, never mutated, so a reference check invalidates it.</summary>
+    private string _divisorTableSource = "";
+    private (int Offset, double Beats)[] _divisorTable = [];
+
+    private (int Offset, double Beats)[] GetDivisorTable()
+    {
+        var flat = _flatFumen;
+        if (!ReferenceEquals(_divisorTableSource, flat))
+        {
+            _divisorTable = BuildDivisorTable(flat.AsSpan());
+            _divisorTableSource = flat;
+        }
+        return _divisorTable;
+    }
+
+    internal static double DivisorAt((int Offset, double Beats)[] table, long scanEnd)
+    {
+        var beats = 4.0;
+        foreach (var (offset, b) in table)
+        {
+            if (offset >= scanEnd) break;
+            beats = b;
+        }
+        return beats;
     }
 
     /// <summary>
@@ -311,14 +390,16 @@ public partial class MainWindowViewModel
     /// The walk starts on the timing's own terminating comma (FumenPos points
     /// past it), so the clock resumes exactly where the parser left it.
     /// </summary>
-    private static double ExtrapolatePastLastTiming(in SimaiTiming last, long flatPosition, ReadOnlySpan<char> flatFumen)
+    private static double ExtrapolatePastLastTiming(in SimaiTiming last, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
     {
         var time = last.Time;
         var bpm = (double)last.Bpm;
 
         var start = (int)Math.Min((long)last.FumenPos, flatFumen.Length);
         if (start > 0 && flatFumen[start - 1] == ',') start--;
-        var beats = LastDivisorBefore(flatFumen, start);
+        var beats = divisorTable is null
+            ? LastDivisorBefore(flatFumen, start)
+            : DivisorAt(divisorTable, start);
 
         var end = (int)Math.Min(flatPosition, flatFumen.Length);
         var i = start;
