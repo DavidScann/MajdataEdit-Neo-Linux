@@ -81,6 +81,9 @@ public partial class MainWindowViewModel
     private ScrubViewMode _scrubViewMode;
 
     private bool _updateDirty; // 播放中收到的文本变更标记，停播/播放前补发
+    private readonly ChartUpdateCoalescer _chartUpdateCoalescer = new(TimeSpan.FromMilliseconds(350));
+    private readonly Stopwatch _chartUpdateClock = Stopwatch.StartNew();
+    private DispatcherTimer? _chartUpdateTimer;
     private readonly Lock _playbackTrackingLock = new();
     private CancellationTokenSource? _playbackTrackingCts;
     private Task _playbackTrackingTask = Task.CompletedTask;
@@ -524,8 +527,90 @@ public partial class MainWindowViewModel
 
         _updateDirty = false;
         var chartText = simai.Fumens[SelectedDifficulty] ?? string.Empty;
+        var signature = BuildUpdateSignature(simai);
+        var sentAt = _chartUpdateClock.Elapsed;
         await _playerConnection.UpdateAsync(simai, SelectedDifficulty, chartText,
             simai.Levels[SelectedDifficulty] ?? "", simai.Designers[SelectedDifficulty] ?? "");
+        _chartUpdateCoalescer.MarkPushed(signature, sentAt);
+    }
+
+    /// <summary>
+    /// Typing-time Update entry point: pushes are coalesced by
+    /// <see cref="ChartUpdateCoalescer"/> (at most one per 350 ms) with a
+    /// trailing push for the final state. While the View plays/pauses the
+    /// push stays deferred and the existing force paths re-send it.
+    /// </summary>
+    public async Task RequestChartUpdateAsync()
+    {
+        var simai = CurrentMaidata;
+        if (simai is null || !_playerConnection.IsConnected)
+            return;
+
+        if (_playerConnection.State is ViewStatus.Playing or ViewStatus.Paused)
+        {
+            _updateDirty = true;
+            return;
+        }
+
+        var now = _chartUpdateClock.Elapsed;
+        if (_chartUpdateCoalescer.Request(BuildUpdateSignature(simai), now))
+        {
+            await PushUpdateAsync();
+            return;
+        }
+
+        if (_chartUpdateCoalescer.PendingDelay(now) is { } delay)
+            ScheduleChartUpdate(delay);
+    }
+
+    private string BuildUpdateSignature(MaidataFile file)
+    {
+        var difficulty = SelectedDifficulty;
+        return string.Concat(
+            difficulty.ToString(CultureInfo.InvariantCulture), "\n",
+            file.Title, "\n",
+            file.Artist, "\n",
+            file.Fumens[difficulty] ?? string.Empty, "\n",
+            file.Levels[difficulty] ?? string.Empty, "\n",
+            file.Designers[difficulty] ?? string.Empty, "\n",
+            file.Offset.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private void ScheduleChartUpdate(TimeSpan delay)
+    {
+        if (_chartUpdateTimer is null)
+        {
+            _chartUpdateTimer = new DispatcherTimer();
+            _chartUpdateTimer.Tick += (_, _) => _ = OnChartUpdateTimerTickAsync();
+        }
+
+        _chartUpdateTimer.Stop();
+        _chartUpdateTimer.Interval = delay < TimeSpan.FromMilliseconds(1)
+            ? TimeSpan.FromMilliseconds(1)
+            : delay;
+        _chartUpdateTimer.Start();
+    }
+
+    private async Task OnChartUpdateTimerTickAsync()
+    {
+        _chartUpdateTimer?.Stop();
+        var now = _chartUpdateClock.Elapsed;
+        if (_chartUpdateCoalescer.TakeDue(now) is null)
+        {
+            // The timer fired a hair early: re-arm for the remaining delay.
+            if (_chartUpdateCoalescer.PendingDelay(now) is { } delay)
+                ScheduleChartUpdate(delay);
+            return;
+        }
+
+        try
+        {
+            await PushUpdateAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Coalesced chart update push failed: {ex}");
+        }
     }
 
     //------commands
@@ -870,6 +955,8 @@ public partial class MainWindowViewModel
             return;
 
         _disposed = true;
+        _chartUpdateTimer?.Stop();
+        _chartUpdateTimer = null;
         var trackingTask = CancelPlaybackTracking();
         try
         {

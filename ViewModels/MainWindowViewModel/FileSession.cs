@@ -62,8 +62,8 @@ public partial class MainWindowViewModel
         FumenContentChanged += async (s, e) =>
         {
             await OnSimaiFileChangedAsync(CurrentMaidata);
-            // 文本变更（已防抖 + 解析完成）-> 推送 Update
-            await PushUpdateAsync();
+            // Text change (debounced + analyzed) -> coalesced Update push.
+            await RequestChartUpdateAsync();
         };
     }
 
