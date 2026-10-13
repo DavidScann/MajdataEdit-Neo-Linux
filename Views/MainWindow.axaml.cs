@@ -568,7 +568,8 @@ public partial class MainWindow : Window
 
         try
         {
-            await viewModel.SetFumenContent(textEditor.Text);
+            var text = textEditor.Text;
+            var (flatResult, stateChanged) = await viewModel.SetFumenContent(text);
 
             var seek = textEditor.CaretOffset;
             // Text edits update parsed caret timing, but must not seek playback.
@@ -576,7 +577,27 @@ public partial class MainWindow : Window
             _isTextChangedBeforeCaretMoving = false;
 
             var fumen = viewModel.CurrentMaidata!.Fumens[viewModel.SelectedDifficulty];
-            var diags = await Task.Run(() => SimaiChecker.Check(fumen));
+            if (!stateChanged && fumen == text)
+            {
+                // Repeat analysis of already-analyzed content: chart, diagnostics,
+                // markers and signatures all still match. Skip the check entirely.
+                return;
+            }
+
+            IReadOnlyList<SimaiDiagnostic> diags;
+            if (stateChanged)
+            {
+                // The flatten above is reused so the reservation parse runs once.
+                var flat = flatResult;
+                diags = await Task.Run(() => SimaiChecker.Check(text, flat));
+            }
+            else
+            {
+                // A file/difficulty switch landed mid-analysis and the stale
+                // result was dropped: analyze whatever is current instead.
+                var current = fumen;
+                diags = await Task.Run(() => SimaiChecker.Check(current));
+            }
 
             viewModel.SimaiDiagnostics = diags;
             markerService.UpdateDiags(diags);

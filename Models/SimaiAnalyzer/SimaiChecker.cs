@@ -22,8 +22,17 @@ public static class SimaiChecker
         // are standalone segments and may be separated by newlines). Then the rest
         // of the checker runs on the flattened (plain simai) text, so the note
         // analyzer never sees the markers.
-        var reservation = SimaiReservationParser.Parse(fumen);
+        return Check(fumen, SimaiReservationParser.Parse(fumen));
+    }
 
+    /// <summary>
+    /// Check with a precomputed flatten result. Prefer this when the caller
+    /// already flattened <paramref name="fumen"/> (e.g. the typing pipeline),
+    /// so the reservation parse runs once per analysis instead of twice.
+    /// <paramref name="reservation"/> must be the parse of <paramref name="fumen"/>.
+    /// </summary>
+    public static IReadOnlyList<SimaiDiagnostic> Check(string fumen, ReservationResult reservation)
+    {
         var context = new CheckerContext(fumen);
         var plainFumen = reservation.Flattened;
 
