@@ -55,7 +55,7 @@ public partial class MainWindow : Window
 
     //behind elements
     readonly DispatcherTimer _debounceTimer;
-    bool _analysisRunning;
+    readonly ChartAnalysisRunner _analysisRunner = new();
     MainWindowViewModel? _subscribedPlayback;
     bool _isTextChangedBeforeCaretMoving;
     bool _isHandlingCtrlClick;
@@ -555,17 +555,13 @@ public partial class MainWindow : Window
         if (!_debounceTimer.IsEnabled)
             _debounceTimer.Start();
     }
-    private void _debounceTimer_Tick(object? sender, EventArgs e)
+    private async void _debounceTimer_Tick(object? sender, EventArgs e)
     {
         _debounceTimer.Stop();
-        TextEditor_DebouncedTextChanged();
+        await _analysisRunner.RunAsync(TextEditor_DebouncedTextChanged);
     }
-    private async void TextEditor_DebouncedTextChanged()
+    private async Task TextEditor_DebouncedTextChanged()
     {
-        if (_analysisRunning)
-            return;
-        _analysisRunning = true;
-
         try
         {
             var text = textEditor.Text;
@@ -633,10 +629,6 @@ public partial class MainWindow : Window
         {
             Debug.WriteLine($"Chart analysis failed: {ex}");
             _isTextChangedBeforeCaretMoving = false;
-        }
-        finally
-        {
-            _analysisRunning = false;
         }
     }
     private void TextEditor_PointerMoved(object? sender, PointerEventArgs e)
