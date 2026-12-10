@@ -113,27 +113,30 @@ class TrackReader : IDisposable
 public class TrackInfo
 {
     public double Length { get; }
-    public short[] RawWave { get; } = Array.Empty<short>();
-    private short[][] waveThumbnails = new short[3][];
+    // Decimation steps per thumbnail level, finest first. Level 0 keeps enough
+    // detail for the zoomed-in waveform; the full PCM buffer is NOT retained.
+    public static readonly int[] ThumbnailSteps = [5, 20, 50, 100];
+    private readonly short[][] waveThumbnails = new short[ThumbnailSteps.Length][];
     public short[] GetWaveThumbnails(int thumbLevel = 0)
     {
         if (thumbLevel < 0) return waveThumbnails[0];
-        if (thumbLevel > 2) return waveThumbnails[2];
+        if (thumbLevel >= waveThumbnails.Length) return waveThumbnails[^1];
         return waveThumbnails[thumbLevel];
     }
+    public int ThumbnailLevelCount => waveThumbnails.Length;
     public TrackInfo(double length, short[] rawWave)
     {
         if (length == 0 || rawWave.Length == 0) throw new Exception("Music Wave Load Error");
         Length = length;
-        RawWave = rawWave;
 
         var sampleCount = rawWave.Length;
 
-        waveThumbnails[0] = new short[sampleCount / 20 + 1];
-        for (var i = 0; i < sampleCount; i = i + 20) waveThumbnails[0][i / 20] = RawWave[i];
-        waveThumbnails[1] = new short[sampleCount / 50 + 1];
-        for (var i = 0; i < sampleCount; i = i + 50) waveThumbnails[1][i / 50] = RawWave[i];
-        waveThumbnails[2] = new short[sampleCount / 100 + 1];
-        for (var i = 0; i < sampleCount; i = i + 100) waveThumbnails[2][i / 100] = RawWave[i];
+        for (var level = 0; level < ThumbnailSteps.Length; level++)
+        {
+            var step = ThumbnailSteps[level];
+            var thumb = new short[sampleCount / step + 1];
+            for (var i = 0; i < sampleCount; i += step) thumb[i / step] = rawWave[i];
+            waveThumbnails[level] = thumb;
+        }
     }
 }

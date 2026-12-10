@@ -15,7 +15,55 @@ public class CaretTimeTests
         Assert.True(timings.Length > 0);
 
         var third = timings[2];
-        Assert.Equal(third.Time, MainWindowViewModel.FindCaretTime(timings, (long)third.FumenPos, Fumen.AsSpan()));
+        Assert.Equal(third.Time, MainWindowViewModel.FindCaretTime(timings, Fumen.IndexOf('3'), Fumen.AsSpan()));
+    }
+
+    [Theory]
+    [InlineData("(120){4}1|,", 0.0)]
+    [InlineData("(120){4}1,|", 0.5)]
+    [InlineData("(120){4}1, |", 0.5)]
+    [InlineData("(120){4}1,|2,", 0.5)]
+    [InlineData("(120){4}1,\r\n|2,", 0.5)]
+    [InlineData("(120){4}1,|,,2,", 0.5)]
+    [InlineData("(120){4}1,,|,2,", 1.0)]
+    [InlineData("(120){4}|,,1,", 0.0)]
+    [InlineData("(120){4},|,1,", 0.5)]
+    [InlineData("(120){4}1,{8},|,2,", 0.75)]
+    [InlineData("(120){4}1,(240),|,2,", 0.75)]
+    [InlineData("(120){4},(240),|1,", 0.75)]
+    [InlineData("(128)\n{1},{4},,,8x-5[8:1]/1x-4[8:1],8b/1b/Cf,|", 4.21875)]
+    public void CaretAtCommaBoundary_MapsToCurrentBeatWithoutEditing(string marked, double expected)
+    {
+        var position = marked.IndexOf('|');
+        var fumen = marked.Remove(position, 1);
+        using var chart = SimaiChart.Parse(fumen);
+
+        Assert.Equal(expected, MainWindowViewModel.FindCaretTime(chart.Timings, position, fumen.AsSpan()), 9);
+        var table = MainWindowViewModel.BuildDivisorTable(fumen.AsSpan());
+        Assert.Equal(expected, MainWindowViewModel.FindCaretTime(chart.Timings, position, fumen.AsSpan(), table), 9);
+    }
+
+    [Fact]
+    public void CaretMovingAcrossUnchangedText_TracksBeatsInBothDirections()
+    {
+        const string fumen = "(120){4}1,|| , (240){8}\n,2h[4:1]/3,4,";
+        using var chart = SimaiChart.Parse(fumen);
+        var table = MainWindowViewModel.BuildDivisorTable(fumen.AsSpan());
+        var positions = new[]
+        {
+            (Offset: fumen.IndexOf('1'), Time: 0.0),
+            (Offset: fumen.IndexOf("||"), Time: 0.5),
+            (Offset: fumen.IndexOf("2h"), Time: 1.0),
+            (Offset: fumen.IndexOf("/3") + 1, Time: 1.0),
+            (Offset: fumen.LastIndexOf("4,"), Time: 1.5),
+            (Offset: fumen.Length, Time: 2.0),
+        };
+
+        foreach (var (offset, expected) in positions.Concat(positions.Reverse()))
+        {
+            Assert.Equal(expected, MainWindowViewModel.FindCaretTime(chart.Timings, offset, fumen.AsSpan()), 9);
+            Assert.Equal(expected, MainWindowViewModel.FindCaretTime(chart.Timings, offset, fumen.AsSpan(), table), 9);
+        }
     }
 
     [Fact]

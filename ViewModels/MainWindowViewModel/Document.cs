@@ -82,6 +82,20 @@ public partial class MainWindowViewModel
     internal readonly Lock _fumenContentChangedSyncLock = new();
     string _flatFumen = string.Empty;
 
+    /// <summary>
+    /// Last marked content the typing pipeline fully analyzed, with the file and
+    /// difficulty it belonged to. A repeat call for the same triple skips all work.
+    /// </summary>
+    string _lastAnalysisContent = "";
+    MaidataFile? _lastAnalysisFile;
+    int _lastAnalysisDifficulty = -1;
+
+    /// <summary>Flatten result for <see cref="_flatResultSource"/>; reused when the
+    /// debounced analysis arrives for content <see cref="RefreshFumenDocument"/>
+    /// already flattened synchronously (file open / difficulty switch).</summary>
+    string _flatResultSource = "";
+    ReservationResult _lastFlatResult;
+
     public string OriginFumen { get; set; } = string.Empty;
 
     //------derived properties
@@ -151,6 +165,11 @@ public partial class MainWindowViewModel
             CurrentChart = SimaiChart.Empty;
             _flatFumen = string.Empty;
             FlatPositionMap = Array.Empty<ReservationMapPoint>();
+            _flatResultSource = string.Empty;
+            _lastFlatResult = default;
+            _lastAnalysisContent = "";
+            _lastAnalysisFile = null;
+            _lastAnalysisDifficulty = -1;
             if (_fumenDocument.Text != string.Empty)
             {
                 _fumenDocument.Text = string.Empty;
@@ -180,6 +199,8 @@ public partial class MainWindowViewModel
         var result = SimaiFlattener.Flatten(fumenContent ?? string.Empty);
         _flatFumen = result.Flattened;
         FlatPositionMap = result.PositionMap;
+        _flatResultSource = fumenContent ?? string.Empty;
+        _lastFlatResult = result;
     }
 
     /// <summary>
@@ -341,41 +362,87 @@ public partial class MainWindowViewModel
         return (line, limit - lineStart + 1);
     }
 
-    public async Task SetFumenContent(string content)
+    /// <summary>
+    /// Analyzes editor content: flattens reservation markers, parses the chart,
+    /// and publishes observable state. The flatten+parse run on a worker thread;
+    /// only the state publication below runs on the caller's (UI) thread.
+    /// </summary>
+    /// <returns>The flatten result with whether this call changed observable
+    /// state. A repeat call for already-analyzed content returns the cached
+    /// flatten result with <c>false</c> so the caller can skip its own stages
+    /// (e.g. the syntax check) too. A stale completion that lost a race with a
+    /// file/difficulty switch publishes nothing and returns <c>false</c> with a
+    /// default flatten result.</returns>
+    public async Task<(ReservationResult Flat, bool StateChanged)> SetFumenContent(string content)
     {
         var file = CurrentMaidata;
-        if (file is null) return;
+        if (file is null) return (default, false);
         content ??= string.Empty;
 
         var difficulty = SelectedDifficulty;
+        if (ReferenceEquals(file, _lastAnalysisFile) &&
+            difficulty == _lastAnalysisDifficulty &&
+            content == _lastAnalysisContent)
+        {
+            return (_lastFlatResult, false);
+        }
+
         file.Fumens[difficulty] = content;
 
-        // Flatten BEFORE publishing the chart so the marked text never leaks
-        // into playback/parsing that observes the chart.
-        var flatResult = SimaiFlattener.Flatten(content);
-        var flat = flatResult.Flattened;
-        _flatFumen = flat;
-        FlatPositionMap = flatResult.PositionMap;
-        UpdateFumenContextChanged();
+        // Reuse the synchronous flatten RefreshFumenDocument already computed
+        // for this content (file open / difficulty switch) instead of redoing it.
+        ReservationResult flatResult;
+        if (content == _flatResultSource && _lastFlatResult.Flattened is not null)
+        {
+            flatResult = _lastFlatResult;
+        }
+        else
+        {
+            var captured = content;
+            flatResult = await Task.Run(() => SimaiFlattener.Flatten(captured));
+        }
 
+        SimaiChart? newChart = null;
         try
         {
-            var newChart = SimaiChart.Parse(flat);
-            file.ReplaceChart(difficulty, newChart);
-            CurrentChart = newChart;
-
-            if (!ReferenceEquals(CurrentMaidata, file) ||
-                file.Fumens[difficulty] != content)
-            {
-                return;
-            }
+            var flat = flatResult.Flattened;
+            newChart = await Task.Run(() => SimaiChart.Parse(flat));
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
         }
 
+        // Back on the UI thread: a file/difficulty switch or newer keystroke
+        // that landed while the worker ran wins; drop this stale result before
+        // touching observable state.
+        if (!ReferenceEquals(CurrentMaidata, file) ||
+            SelectedDifficulty != difficulty ||
+            file.Fumens[difficulty] != content)
+        {
+            newChart?.Dispose();
+            return (default, false);
+        }
+
+        // Flatten BEFORE publishing the chart so the marked text never leaks
+        // into playback/parsing that observes the chart.
+        _flatFumen = flatResult.Flattened;
+        FlatPositionMap = flatResult.PositionMap;
+        _flatResultSource = content;
+        _lastFlatResult = flatResult;
+        _lastAnalysisContent = content;
+        _lastAnalysisFile = file;
+        _lastAnalysisDifficulty = difficulty;
+        UpdateFumenContextChanged();
+
+        if (newChart is not null)
+        {
+            file.ReplaceChart(difficulty, newChart);
+            CurrentChart = newChart;
+        }
+
         FumenContentChanged?.Invoke(this, EventArgs.Empty);
+        return (flatResult, true);
     }
 
     public SimaiTiming? GetNearestCommaTimingFromPos(int rawPosition)

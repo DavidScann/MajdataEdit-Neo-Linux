@@ -107,6 +107,17 @@ internal partial class SimaiVisualizerControl : Control
             SelectionRangeProperty);
     }
 
+    /// <summary>
+    /// Stride that caps waveform points at ~2 per horizontal pixel. Point counts
+    /// stay in the low thousands no matter how far in the timeline is zoomed.
+    /// </summary>
+    internal static int ComputeWaveStride(int visibleCount, double width)
+    {
+        if (visibleCount <= 0 || width <= 0) return 1;
+        var maxPoints = Math.Max((int)(width * 2), 1);
+        return Math.Max((visibleCount + maxPoints - 1) / maxPoints, 1);
+    }
+
     private sealed class AnimationState
     {
         public double Time;
@@ -246,32 +257,44 @@ internal partial class SimaiVisualizerControl : Control
                  Math.Abs(zoomLevel - animationState.Zoom) > 0.005))
                 requestNextFrame();
 
-            // Pick zoom-level wave thumbnail.
-            var waveLevels = trackInfo.RawWave;
-            if (animationState.Zoom > 3) waveLevels = trackInfo.GetWaveThumbnails(2);
-            else if (animationState.Zoom > 2) waveLevels = trackInfo.GetWaveThumbnails(1);
-            else if (animationState.Zoom > 1) waveLevels = trackInfo.GetWaveThumbnails(0);
+            // Pick zoom-level wave thumbnail; the finest available level is used
+            // when zoomed in (zoom <= 1), so the full PCM buffer is never needed.
+            var waveLevels = trackInfo.GetWaveThumbnails(0);
+            if (animationState.Zoom > 3) waveLevels = trackInfo.GetWaveThumbnails(3);
+            else if (animationState.Zoom > 2) waveLevels = trackInfo.GetWaveThumbnails(2);
+            else if (animationState.Zoom > 1) waveLevels = trackInfo.GetWaveThumbnails(1);
 
             var songLength = trackInfo.Length;
             var currentTime = animationState.Time;
             var step = songLength / waveLevels.Length;
             var deltatime = animationState.Zoom;
 
-            // Draw waveform.
+            // Draw waveform, downsampled to ~2 points per pixel. The point
+            // buffer is pre-sized (one exact-size array per frame) instead of a
+            // growing List plus ToArray, which churned multi-MB per frame.
+            // (SkiaSharp here only accepts SKPoint[], so a pooled oversized
+            // array cannot be passed through directly.)
             var startIndex = (int)((currentTime - deltatime) / step);
             var stopIndex = (int)((currentTime + deltatime) / step);
-            var linewidth = (float)(width / (stopIndex - startIndex));
+            var linewidth = stopIndex > startIndex ? (float)(width / (stopIndex - startIndex)) : 0f;
             var virtualStartIndex = (double)startIndex;
-
-            var wavePoints = new List<SKPoint>();
-            for (var i = startIndex; i < stopIndex && i < waveLevels.Length - 1; i++)
+            var clampedStart = Math.Max(startIndex, 0);
+            var clampedStop = Math.Min(stopIndex, waveLevels.Length - 1);
+            var span = stopIndex - startIndex;
+            if (clampedStop > clampedStart && span > 0)
             {
-                if (i < 0) continue;
-                var x = (i - startIndex) * linewidth;
-                var y = waveLevels[i] / 65535f * height + height / 2;
-                wavePoints.Add(new SKPoint((float)x, (float)y));
+                var stride = SimaiVisualizerControl.ComputeWaveStride(clampedStop - clampedStart, width);
+                var count = (clampedStop - clampedStart + stride - 1) / stride;
+                var wavePoints = new SKPoint[count];
+                var n = 0;
+                for (var i = clampedStart; i < clampedStop; i += stride)
+                {
+                    var x = (i - startIndex) * linewidth;
+                    var y = waveLevels[i] / 65535f * (float)height + (float)height / 2;
+                    wavePoints[n++] = new SKPoint((float)x, (float)y);
+                }
+                canvas.DrawPoints(SKPointMode.Polygon, wavePoints, Paint);
             }
-            canvas.DrawPoints(SKPointMode.Polygon, wavePoints.ToArray(), Paint);
 
             Paint.IsAntialias = true;
 

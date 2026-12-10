@@ -13,6 +13,7 @@ using MajdataEdit_Neo.Utils;
 using Cimai;
 using MsBox.Avalonia.Enums;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -80,6 +81,9 @@ public partial class MainWindowViewModel
     private ScrubViewMode _scrubViewMode;
 
     private bool _updateDirty; // 播放中收到的文本变更标记，停播/播放前补发
+    private readonly ChartUpdateCoalescer _chartUpdateCoalescer = new(TimeSpan.FromMilliseconds(350));
+    private readonly Stopwatch _chartUpdateClock = Stopwatch.StartNew();
+    private DispatcherTimer? _chartUpdateTimer;
     private readonly Lock _playbackTrackingLock = new();
     private CancellationTokenSource? _playbackTrackingCts;
     private Task _playbackTrackingTask = Task.CompletedTask;
@@ -266,7 +270,7 @@ public partial class MainWindowViewModel
         // rawPosition is a marked-source editor offset; timings use flattened offsets.
         var flatPosition = MapMarkedOffsetToFlat(rawPosition);
 
-        CaretTime = FindCaretTime(timings, flatPosition, FlatFumen.AsSpan());
+        CaretTime = FindCaretTime(timings, flatPosition, FlatFumen.AsSpan(), GetDivisorTable());
 
         // combo 数到 caret 之前的所有 notes
         var currentCombo = 0;
@@ -287,38 +291,115 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Maps a flattened-text offset to chart time: the first timing at or
-    /// after the offset. A caret past the last timing (e.g. trailing commas)
-    /// keeps walking the parser clock forward from the last timing, so the
-    /// ghost cursor tracks live instead of falling through to 0 (which would
-    /// throw it back to the song start and off the screen).
+    /// Maps a flattened-text offset to chart time by advancing the parser
+    /// clock from the preceding timing. A comma advances the caret to the
+    /// next slot as soon as it is to the left of the caret, including rests
+    /// between notes and trailing commas.
     /// </summary>
     internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen)
+        => FindCaretTime(timings, flatPosition, flatFumen, null);
+
+    internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
     {
         if (timings.IsEmpty) return 0d;
-        foreach (var t in timings)
+        var index = UpperBoundByFumenPos(timings, flatPosition);
+        if (index == 0)
+            return AdvanceCaretTime(0d, 0d, 0, flatPosition, flatFumen, divisorTable);
+
+        var previous = timings[index - 1];
+        var start = (int)Math.Min((long)previous.FumenPos, flatFumen.Length);
+        // Cimai stores FumenPos after the timing's terminating comma; its
+        // Time is still the start of that slot, so include that comma.
+        if (start > 0 && flatFumen[start - 1] == ',') start--;
+        return AdvanceCaretTime(previous.Time, previous.Bpm, start, flatPosition, flatFumen, divisorTable);
+    }
+
+    private static int UpperBoundByFumenPos(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
+    {
+        var low = 0;
+        var high = timings.Length;
+        while (low < high)
         {
-            if ((long)t.FumenPos >= flatPosition)
-                return t.Time;
+            var middle = low + ((high - low) >> 1);
+            if ((long)timings[middle].FumenPos <= flatPosition)
+                low = middle + 1;
+            else
+                high = middle;
         }
-        return ExtrapolatePastLastTiming(timings[^1], flatPosition, flatFumen);
+        return low;
     }
 
     /// <summary>
-    /// Parser-clock extrapolation for offsets past the last timing: each comma
-    /// advances one slot (60/bpm*4/beats), mirroring cimai's main loop. Only
-    /// commas move the clock; durations, settings and comments are skipped.
-    /// The walk starts on the timing's own terminating comma (FumenPos points
-    /// past it), so the clock resumes exactly where the parser left it.
+    /// The active {divisor} at every offset, scanned once per flattened text.
+    /// Caret moves then look the divisor up instead of rescanning from 0.
+    /// Entries mirror <see cref="LastDivisorBefore"/>: {n} outside || comments
+    /// and [...] durations, in ascending offset order.
     /// </summary>
-    private static double ExtrapolatePastLastTiming(in SimaiTiming last, long flatPosition, ReadOnlySpan<char> flatFumen)
+    internal static (int Offset, double Beats)[] BuildDivisorTable(ReadOnlySpan<char> flatFumen)
     {
-        var time = last.Time;
-        var bpm = (double)last.Bpm;
+        var entries = new List<(int Offset, double Beats)>();
+        var i = 0;
+        while (i < flatFumen.Length)
+        {
+            var c = flatFumen[i];
+            if (c == '|' && i + 1 < flatFumen.Length && flatFumen[i + 1] == '|')
+            {
+                var newline = flatFumen[i..].IndexOf('\n');
+                i += newline >= 0 ? newline + 1 : flatFumen.Length - i;
+            }
+            else if (c == '[')
+            {
+                var closeBracket = flatFumen[i..].IndexOf(']');
+                i += closeBracket >= 0 ? closeBracket + 1 : 1;
+            }
+            else if (c == '{')
+            {
+                var closeBrace = flatFumen[i..].IndexOf('}');
+                if (closeBrace > 1 && double.TryParse(flatFumen.Slice(i + 1, closeBrace - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && b > 0)
+                    entries.Add((i, b));
+                i += closeBrace >= 0 ? closeBrace + 1 : 1;
+            }
+            else i++;
+        }
+        return [.. entries];
+    }
 
-        var start = (int)Math.Min((long)last.FumenPos, flatFumen.Length);
-        if (start > 0 && flatFumen[start - 1] == ',') start--;
-        var beats = LastDivisorBefore(flatFumen, start);
+    /// <summary>Cached divisor table for the current flattened text. FlatFumen
+    /// strings are replaced, never mutated, so a reference check invalidates it.</summary>
+    private string _divisorTableSource = "";
+    private (int Offset, double Beats)[] _divisorTable = [];
+
+    private (int Offset, double Beats)[] GetDivisorTable()
+    {
+        var flat = _flatFumen;
+        if (!ReferenceEquals(_divisorTableSource, flat))
+        {
+            _divisorTable = BuildDivisorTable(flat.AsSpan());
+            _divisorTableSource = flat;
+        }
+        return _divisorTable;
+    }
+
+    internal static double DivisorAt((int Offset, double Beats)[] table, long scanEnd)
+    {
+        var beats = 4.0;
+        foreach (var (offset, b) in table)
+        {
+            if (offset >= scanEnd) break;
+            beats = b;
+        }
+        return beats;
+    }
+
+    /// <summary>
+    /// Each comma before the caret advances one slot (60/bpm*4/beats),
+    /// mirroring Cimai's main loop. Durations, settings and comments are skipped.
+    /// </summary>
+    private static double AdvanceCaretTime(double time, double bpm, int start, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
+    {
+        var beats = divisorTable is null
+            ? LastDivisorBefore(flatFumen, start)
+            : DivisorAt(divisorTable, start);
 
         var end = (int)Math.Min(flatPosition, flatFumen.Length);
         var i = start;
@@ -443,8 +524,90 @@ public partial class MainWindowViewModel
 
         _updateDirty = false;
         var chartText = simai.Fumens[SelectedDifficulty] ?? string.Empty;
+        var signature = BuildUpdateSignature(simai);
+        var sentAt = _chartUpdateClock.Elapsed;
         await _playerConnection.UpdateAsync(simai, SelectedDifficulty, chartText,
             simai.Levels[SelectedDifficulty] ?? "", simai.Designers[SelectedDifficulty] ?? "");
+        _chartUpdateCoalescer.MarkPushed(signature, sentAt);
+    }
+
+    /// <summary>
+    /// Typing-time Update entry point: pushes are coalesced by
+    /// <see cref="ChartUpdateCoalescer"/> (at most one per 350 ms) with a
+    /// trailing push for the final state. While the View plays/pauses the
+    /// push stays deferred and the existing force paths re-send it.
+    /// </summary>
+    public async Task RequestChartUpdateAsync()
+    {
+        var simai = CurrentMaidata;
+        if (simai is null || !_playerConnection.IsConnected)
+            return;
+
+        if (_playerConnection.State is ViewStatus.Playing or ViewStatus.Paused)
+        {
+            _updateDirty = true;
+            return;
+        }
+
+        var now = _chartUpdateClock.Elapsed;
+        if (_chartUpdateCoalescer.Request(BuildUpdateSignature(simai), now))
+        {
+            await PushUpdateAsync();
+            return;
+        }
+
+        if (_chartUpdateCoalescer.PendingDelay(now) is { } delay)
+            ScheduleChartUpdate(delay);
+    }
+
+    private string BuildUpdateSignature(MaidataFile file)
+    {
+        var difficulty = SelectedDifficulty;
+        return string.Concat(
+            difficulty.ToString(CultureInfo.InvariantCulture), "\n",
+            file.Title, "\n",
+            file.Artist, "\n",
+            file.Fumens[difficulty] ?? string.Empty, "\n",
+            file.Levels[difficulty] ?? string.Empty, "\n",
+            file.Designers[difficulty] ?? string.Empty, "\n",
+            file.Offset.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private void ScheduleChartUpdate(TimeSpan delay)
+    {
+        if (_chartUpdateTimer is null)
+        {
+            _chartUpdateTimer = new DispatcherTimer();
+            _chartUpdateTimer.Tick += (_, _) => _ = OnChartUpdateTimerTickAsync();
+        }
+
+        _chartUpdateTimer.Stop();
+        _chartUpdateTimer.Interval = delay < TimeSpan.FromMilliseconds(1)
+            ? TimeSpan.FromMilliseconds(1)
+            : delay;
+        _chartUpdateTimer.Start();
+    }
+
+    private async Task OnChartUpdateTimerTickAsync()
+    {
+        _chartUpdateTimer?.Stop();
+        var now = _chartUpdateClock.Elapsed;
+        if (_chartUpdateCoalescer.TakeDue(now) is null)
+        {
+            // The timer fired a hair early: re-arm for the remaining delay.
+            if (_chartUpdateCoalescer.PendingDelay(now) is { } delay)
+                ScheduleChartUpdate(delay);
+            return;
+        }
+
+        try
+        {
+            await PushUpdateAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Coalesced chart update push failed: {ex}");
+        }
     }
 
     //------commands
@@ -789,6 +952,8 @@ public partial class MainWindowViewModel
             return;
 
         _disposed = true;
+        _chartUpdateTimer?.Stop();
+        _chartUpdateTimer = null;
         var trackingTask = CancelPlaybackTracking();
         try
         {

@@ -55,7 +55,7 @@ public partial class MainWindow : Window
 
     //behind elements
     readonly DispatcherTimer _debounceTimer;
-    bool _analysisRunning;
+    readonly ChartAnalysisRunner _analysisRunner = new();
     MainWindowViewModel? _subscribedPlayback;
     bool _isTextChangedBeforeCaretMoving;
     bool _isHandlingCtrlClick;
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             : GetPath(isMac || isLinux ? "MajdataViewX" : "MajdataViewX.exe");
         if (File.Exists(viewPath) &&
             Process.GetProcessesByName("MajdataViewX").Length <= 0 &&
-            Process.GetProcessesByName("Unity").Length <= 0)
+            !IsUnityOnViewProject())
         {
             Process.Start(new ProcessStartInfo
             {
@@ -150,6 +150,36 @@ public partial class MainWindow : Window
         WeakReferenceMessenger.Default.Register<FocusEditorMsg>(this, (_, _) =>
             Dispatcher.UIThread.Post(() => { textEditor.TextArea.Focus(); })
         );
+    }
+
+    /// <summary>
+    /// Upstream skips the View launch while Unity is open (View development).
+    /// Unity's editor and its asset-import workers are all named "Unity", and
+    /// instances for unrelated projects must not block the launch - so only
+    /// suppress it when the process is working on the View project itself.
+    /// </summary>
+    private static bool IsUnityOnViewProject()
+    {
+        var unityProcesses = Process.GetProcessesByName("Unity");
+        if (unityProcesses.Length == 0)
+            return false;
+        if (!OperatingSystem.IsLinux())
+            return true; // no portable command line: keep the broad guard
+
+        foreach (var unity in unityProcesses)
+        {
+            try
+            {
+                var cmdline = File.ReadAllText($"/proc/{unity.Id}/cmdline");
+                if (cmdline.Contains("MajdataViewX", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch
+            {
+                // Process vanished or /proc unreadable: ignore it.
+            }
+        }
+        return false;
     }
 
     private void ConfigureKeyBindings()
@@ -525,20 +555,17 @@ public partial class MainWindow : Window
         if (!_debounceTimer.IsEnabled)
             _debounceTimer.Start();
     }
-    private void _debounceTimer_Tick(object? sender, EventArgs e)
+    private async void _debounceTimer_Tick(object? sender, EventArgs e)
     {
         _debounceTimer.Stop();
-        TextEditor_DebouncedTextChanged();
+        await _analysisRunner.RunAsync(TextEditor_DebouncedTextChanged);
     }
-    private async void TextEditor_DebouncedTextChanged()
+    private async Task TextEditor_DebouncedTextChanged()
     {
-        if (_analysisRunning)
-            return;
-        _analysisRunning = true;
-
         try
         {
-            await viewModel.SetFumenContent(textEditor.Text);
+            var text = textEditor.Text;
+            var (flatResult, stateChanged) = await viewModel.SetFumenContent(text);
 
             var seek = textEditor.CaretOffset;
             // Text edits update parsed caret timing, but must not seek playback.
@@ -546,7 +573,27 @@ public partial class MainWindow : Window
             _isTextChangedBeforeCaretMoving = false;
 
             var fumen = viewModel.CurrentMaidata!.Fumens[viewModel.SelectedDifficulty];
-            var diags = await Task.Run(() => SimaiChecker.Check(fumen));
+            if (!stateChanged && fumen == text)
+            {
+                // Repeat analysis of already-analyzed content: chart, diagnostics,
+                // markers and signatures all still match. Skip the check entirely.
+                return;
+            }
+
+            IReadOnlyList<SimaiDiagnostic> diags;
+            if (stateChanged)
+            {
+                // The flatten above is reused so the reservation parse runs once.
+                var flat = flatResult;
+                diags = await Task.Run(() => SimaiChecker.Check(text, flat));
+            }
+            else
+            {
+                // A file/difficulty switch landed mid-analysis and the stale
+                // result was dropped: analyze whatever is current instead.
+                var current = fumen;
+                diags = await Task.Run(() => SimaiChecker.Check(current));
+            }
 
             viewModel.SimaiDiagnostics = diags;
             markerService.UpdateDiags(diags);
@@ -582,10 +629,6 @@ public partial class MainWindow : Window
         {
             Debug.WriteLine($"Chart analysis failed: {ex}");
             _isTextChangedBeforeCaretMoving = false;
-        }
-        finally
-        {
-            _analysisRunning = false;
         }
     }
     private void TextEditor_PointerMoved(object? sender, PointerEventArgs e)
