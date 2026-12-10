@@ -291,11 +291,10 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Maps a flattened-text offset to chart time: the first timing at or
-    /// after the offset. A caret past the last timing (e.g. trailing commas)
-    /// keeps walking the parser clock forward from the last timing, so the
-    /// ghost cursor tracks live instead of falling through to 0 (which would
-    /// throw it back to the song start and off the screen).
+    /// Maps a flattened-text offset to chart time by advancing the parser
+    /// clock from the preceding timing. A comma advances the caret to the
+    /// next slot as soon as it is to the left of the caret, including rests
+    /// between notes and trailing commas.
     /// </summary>
     internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen)
         => FindCaretTime(timings, flatPosition, flatFumen, null);
@@ -303,20 +302,26 @@ public partial class MainWindowViewModel
     internal static double FindCaretTime(ReadOnlySpan<SimaiTiming> timings, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
     {
         if (timings.IsEmpty) return 0d;
-        var index = LowerBoundByFumenPos(timings, flatPosition);
-        if (index < timings.Length)
-            return timings[index].Time;
-        return ExtrapolatePastLastTiming(timings[^1], flatPosition, flatFumen, divisorTable);
+        var index = UpperBoundByFumenPos(timings, flatPosition);
+        if (index == 0)
+            return AdvanceCaretTime(0d, 0d, 0, flatPosition, flatFumen, divisorTable);
+
+        var previous = timings[index - 1];
+        var start = (int)Math.Min((long)previous.FumenPos, flatFumen.Length);
+        // Cimai stores FumenPos after the timing's terminating comma; its
+        // Time is still the start of that slot, so include that comma.
+        if (start > 0 && flatFumen[start - 1] == ',') start--;
+        return AdvanceCaretTime(previous.Time, previous.Bpm, start, flatPosition, flatFumen, divisorTable);
     }
 
-    private static int LowerBoundByFumenPos(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
+    private static int UpperBoundByFumenPos(ReadOnlySpan<SimaiTiming> timings, long flatPosition)
     {
         var low = 0;
         var high = timings.Length;
         while (low < high)
         {
             var middle = low + ((high - low) >> 1);
-            if ((long)timings[middle].FumenPos < flatPosition)
+            if ((long)timings[middle].FumenPos <= flatPosition)
                 low = middle + 1;
             else
                 high = middle;
@@ -387,19 +392,11 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Parser-clock extrapolation for offsets past the last timing: each comma
-    /// advances one slot (60/bpm*4/beats), mirroring cimai's main loop. Only
-    /// commas move the clock; durations, settings and comments are skipped.
-    /// The walk starts on the timing's own terminating comma (FumenPos points
-    /// past it), so the clock resumes exactly where the parser left it.
+    /// Each comma before the caret advances one slot (60/bpm*4/beats),
+    /// mirroring Cimai's main loop. Durations, settings and comments are skipped.
     /// </summary>
-    private static double ExtrapolatePastLastTiming(in SimaiTiming last, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
+    private static double AdvanceCaretTime(double time, double bpm, int start, long flatPosition, ReadOnlySpan<char> flatFumen, (int Offset, double Beats)[]? divisorTable)
     {
-        var time = last.Time;
-        var bpm = (double)last.Bpm;
-
-        var start = (int)Math.Min((long)last.FumenPos, flatFumen.Length);
-        if (start > 0 && flatFumen[start - 1] == ',') start--;
         var beats = divisorTable is null
             ? LastDivisorBefore(flatFumen, start)
             : DivisorAt(divisorTable, start);
